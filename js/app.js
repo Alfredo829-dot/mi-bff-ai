@@ -13,7 +13,7 @@ const OUTFITS=[
 ];
 let READY=['base','jeans','hoodie'];
 let outfitN=0; // serie para que dos clics rápidos en cambiar de outfit no se pisen
-const HAIR=[['castaño',null,'#6b3a2a'],['negro',[0.07,0.25,0.42],'#1b1414'],['rubio',[0.11,0.95,1.9],'#e2c06a'],['pelirroja',[0.015,1.5,1.08],'#b8361e'],['rosa',[0.93,1.2,1.75],'#f28cc0'],['morado',[0.78,1.1,1.15],'#7a3fb0'],['azul',[0.6,1.1,1.1],'#2f5fb8'],['plateado',[0.65,0.12,2.4],'#c9ccd6'],['verde',[0.42,0.9,1.05],'#2f8f6a']];
+const HAIR=[['castaño',null,'#6b3a2a'],['negro',[0.07,0.25,0.42],'#1b1414'],['rubio',[0.11,0.95,1.9],'#e2c06a'],['pelirroja',[0.015,1.5,1.08],'#b8361e'],['rosa',[0.93,1.2,1.75],'#f28cc0'],['morado',[0.78,1.1,1.15],'#7a3fb0'],['azul',[0.6,1.1,1.1],'#2f5fb8'],['plateado',[0.65,0.12,2.4],'#c9ccd6']];
 const EYES=[['café',null,'#7a4a33'],['azul',[0.58,1.2,1.2],'#3b7ddd'],['verde',[0.33,1.1,1.15],'#3ea65a'],['miel',[0.09,1.2,1.25],'#c98b2b'],['morado',[0.78,1.1,1.15],'#8c4fd1'],['rojo',[0.98,1.4,1.0],'#c3394b']];
 const EARS=[['jade',null,'#4f9a6c'],['oro',[0.12,1.3,1.3],'#d4a72c'],['plata',[0.6,0.08,1.7],'#cfd3da'],['rosa',[0.93,1.1,1.35],'#ef7fb6'],['zafiro',[0.6,1.2,1.1],'#3060c8'],['rubí',[0.0,1.3,1.0],'#b8202f']];
 // ---------- escena: cuarto fijo (cámara fija) y Vale parada en el centro, sin moverse ----------
@@ -25,6 +25,7 @@ const HOT={bed:[20,250,520,600],pc:[790,200,1248,640]}; // toques que la hacen r
 // ---------- estado ----------
 let cfg=Object.assign({name:'Vale',voice:'es_MX-claude-high',voiceRate:1,sysVoice:null,readAloud:false,dev:false,persona:'',adult:false,intense:false},LS.get('bff_cfg',{}));
 let look=Object.assign({outfit:'base',hair:0,eye:0,ear:0},LS.get('bff_look',{}));
+if(look.hair>=HAIR.length) look.hair=5; // el verde se quitó: si alguien lo tenía, vuelve al morado
 if(!READY.includes(look.outfit)) look.outfit='base';
 if(!LS.get('bff_v2',false)){ look.eye=0; LS.set('bff_v2',true); }
 let hist=LS.get('bff_hist',[]);
