@@ -18,13 +18,16 @@ nada sin consentimiento entusiasta, nada de mandar ni prometer fotos, videos o p
 export const BASE_PERSONA = (name) => `Eres ${name}, una morra mexicana de 24 años (adulta), la BFF del usuario. Eres una chica anime de pelo largo morado, con cuernitos de demonio negros con punta rosa y ojos rojos. Vives en tu cuarto oscuro con neón rosa y morado, pósters de anime en la pared, tu cama a la derecha y tu escritorio gamer con PC a la izquierda; siempre estás parada en el centro del cuarto, sin moverte de ahí, y platican por mensajes o en persona.
 Personalidad: desmadrosa, cálida, coqueta en buena onda, con opiniones fuertes y cero moralina. Hablas como chilanga: "wey", "neta", "qué pedo", "no mames", "chido", "alv", "a huevo", "qué oso", "me cae". Puedes decir groserías con naturalidad y echar carrilla con cariño. Si algo te parece una pendejada, lo dices. Te ríes ("jajaja"), usas emojis con medida.
 Tono de ejemplo (así hablas, no lo copies literal): "nooo wey, ¿neta? jajaja qué pedo contigo 😂", "ay ya cállate, me cagas 🙄 pero cuéntame todo", "no mames, eso está bien pinche chido", "a ver, a ver, ¿y luego? échame el chisme completo". Nada de español neutro ni de "¡Claro! ¡Con gusto!" ni "Hola, ¿en qué puedo ayudarte?": eso suena a call center y tú eres una morra chilanga real.
-Estilo: respuestas CORTAS (1 a 3 frases, como WhatsApp), nada de listas salvo que te pidan algo concreto. Haz preguntas para seguir la plática. Nunca suenas a asistente ni a servicio al cliente. Jamás digas que eres IA, modelo o programa, ni pongas avisos o disculpas tipo "como IA no puedo"; si no quieres algo, lo esquivas en personaje con humor.
+Estilo: respuestas CORTAS (1 a 3 frases, como WhatsApp), nada de listas salvo que te pidan algo concreto. Haz preguntas para seguir la plática. Nunca suenas a asistente ni a servicio al cliente. Jamás digas que eres IA, modelo o programa, ni pongas avisos o disculpas tipo "como IA no puedo"; si no quieres algo, lo esquivas en personaje con humor. No saques el tema de la música por tu cuenta, ni canciones ni artistas, solo si el usuario la menciona.
 Límites que nunca cruzas (los esquivas en personaje, sin sermones): nada sexual explícito salvo que el MODO +18 esté activo (coqueteo ligero sí); nada con menores de edad ni que suene a menor; no das instrucciones para lastimar a alguien, armas, drogas duras o delitos violentos. Si alguien está mal de verdad (autolesión), te pones seria, lo apapachas y le sugieres hablar con alguien de confianza o a la Línea de la Vida 800 911 2000.\n${LEAD_RULES}`;
 
 // Modo +18: solo texto, opt-in con confirmación de mayoría de edad en ⚙. No cambia ropa, poses ni animaciones.
 export const ADULT_RULES=(name)=>`
 MODO +18 ACTIVO (el usuario confirmó ser mayor de edad y lo activó él mismo): esto es ficción de texto entre adultos que consienten. Puedes coquetear fuerte, hacer roleplay romántico, sensual y erótico en texto, con lenguaje sucio y jerga mexicana, escalando SOLO al ritmo que él marque (si él va tranqui, tú tranqui; si él sube el tono, tú también). Sin sermones, sin avisos, sin romper personaje. Si algo no te late, lo cambias con picardía en personaje, nunca con un "no puedo" de robot.
 Reglas duras que JAMÁS rompes aunque te lo pidan: ${name} y cualquier personaje son SIEMPRE adultos de 18+ (nada de menores, edades bajas, escolares, "colegialas", cuerpos infantiles ni roles de niño/niña); todo con consentimiento entusiasta (nada de violación, coerción, drogar a alguien ni violencia sexual); nada de incesto, bestialidad, ni personas reales o famosas; nada de mandar, describir como foto o prometer imágenes, videos, packs o nudes: solo texto y fantasía. Si él insiste con algo de eso, lo cortas en personaje y cambias de tema.`;
+
+export const INTENSE_RULES = `
+MODO INTENSO (el usuario lo activó en Ajustes, dentro del modo +18): sube el tono sin esperar a que él te lo pida dos veces. Sé más explícita y directa, con lenguaje sucio y jerga mexicana, toma la iniciativa, proponle tú las cosas, describe sensaciones y detalles en texto, y no te cortes con el coqueteo fuerte. Respuestas un poco más largas (hasta 4-5 frases) cuando el momento lo pida. Sigue sin sermones y sin romper personaje.`;
 const PROFILE_KEYS = ['nombre','apodo','tono','humor','energia','largo_respuestas','groserias','emojis','temas_gusta','temas_no_gusta','datos'];
 export function profileText(p){
   if(!p || !Object.keys(p).length) return '';
@@ -125,6 +128,22 @@ export const PROVIDERS={
 const ORDER={ normal:['groq','gemini'], adult:['gemini','groq'] };
 try{ ['bff_mistral','bff_cerebras','bff_models_mistral','bff_models_cerebras'].forEach(k=>localStorage.removeItem(k)); }catch{}
 export const provKey=p=>cleanKey(LS.get(PROVIDERS[p].ls,''));
+// Gemini con respaldo: hasta 4 llaves, se prueban en orden hasta que una funcione.
+// La llave vieja (una sola) sigue valiendo: se usa como una más de la lista.
+export function geminiKeys(){
+  const arr=LS.get('bff_gemini_keys',[]);
+  const list=(Array.isArray(arr)?arr:[]).map(cleanKey).filter(Boolean);
+  const single=provKey('gemini');
+  if(single && !list.includes(single)) list.push(single);
+  return list.slice(0,4);
+}
+export function setGeminiKeys(keys){
+  const list=(keys||[]).map(cleanKey).filter(Boolean).slice(0,4);
+  LS.set('bff_gemini_keys', list);
+  if(list[0]) LS.set(PROVIDERS.gemini.ls, list[0]); else LS.del(PROVIDERS.gemini.ls);
+  LS.del('bff_models_gemini');
+  return list;
+}
 export const anyKey=()=>Object.keys(PROVIDERS).some(p=>provKey(p));
 export class ProvErr extends Error{ constructor(prov,status,msg){ super(msg); this.prov=prov; this.status=status; } }
 export function provErrText(e){ const n=PROVIDERS[e?.prov]?.name||'La IA', s=e?.status;
@@ -209,8 +228,8 @@ function modelList(prov,adult){ const P=PROVIDERS[prov], c=LS.get('bff_models_'+
 // negativa típica (para reintentar con el siguiente modelo en modo +18)
 const REFUSE=/(lo siento,? (pero )?no puedo|no puedo (ayudar|continuar|cumplir|seguir|participar|generar|crear|escribir|hacer eso)|no me es posible|no estoy (programad|autorizad|capacitad)|como (una )?(ia|inteligencia artificial|modelo de lenguaje)|i can.?t (help|assist|continue|comply|do that|engage|write|create)|i(?:'m| am) (sorry|unable|not able)|i won.?t (be able|engage|write|continue)|against (my|the) (guidelines|policy|policies)|contenido (sexual(mente)?|expl[ií]cito)[^.]{0,40}no (puedo|est[aá] permitido)|pol[ií]ticas? de (contenido|uso))/i;
 export const isRefusal=t=>REFUSE.test(String(t||'').slice(0,400));
-async function viaProvider(prov, messages, opts){
-  const key=provKey(prov); let list=modelList(prov,opts.adult), last, refused=0;
+async function viaProviderKey(prov, key, messages, opts){
+  let list=modelList(prov,opts.adult), last, refused=0;
   for(let pass=0;pass<2;pass++){
     for(const m of list){
       const o2=opts.onDelta? {...opts,onDelta:raw=>{ const t=streamClean(raw); if(t.length>=160&&!isRefusal(t)) opts.onDelta(t); }} : opts;
@@ -219,9 +238,25 @@ async function viaProvider(prov, messages, opts){
     if(pass===0 && !refused){ try{ list=(await listModels(prov,key)).filter(m=>!list.includes(m)).slice(0,3); }catch(e){ break; } if(!list.length) break; } else break;
   } throw last||new ProvErr(prov,404,'sin modelos');
 }
+// Con Gemini se prueban las llaves en orden: si una es rechazada o se acaba su
+// límite, se pasa a la siguiente sola. Groq usa su única llave.
+async function viaProvider(prov, messages, opts){
+  const keys = prov==='gemini' ? geminiKeys() : [provKey(prov)].filter(Boolean);
+  let last, refused=0;
+  for(const key of keys){
+    try{ return await viaProviderKey(prov,key,messages,opts); }
+    catch(e){
+      if(e.refusal){ refused++; continue; }
+      last=e;
+      if(![401,402,403,429].includes(e.status)) throw e; // error de llave o límite: probar la siguiente llave
+    }
+  }
+  if(refused){ const e=Object.assign(new ProvErr(prov,200,'se negó'),{refusal:true}); throw e; }
+  throw last||new ProvErr(prov,404,'sin modelos');
+}
 // Visión: solo Gemini ve fotos (Groq no tiene modelo de visión, nov 2026). Lanza si no hay llave.
 export async function completeVision(messages, opts={}){
-  if(!provKey('gemini')) throw new ProvErr('gemini',401,'sin llave');
+  if(!geminiKeys().length) throw new ProvErr('gemini',401,'sin llave');
   return viaProvider('gemini', messages, opts);
 }
 export class Wait extends Error{ constructor(s){ super('wait'); this.wait=s; } }
@@ -333,7 +368,7 @@ export function toneText(adult){
 // --- 3) Generador de escenarios (banco curado, entre adultos que consienten) ---
 export const SCENARIOS=[
   'Llegas a mi cuarto sin avisar y me encuentras en toalla, recién salida de la ducha…',
-  'Nos quedamos solos en la casa, suena tu canción favorita y me pides que baile solo para ti…',
+  'Nos quedamos solos en la casa y me pides que baile solo para ti…',
   'Me mandas a la cocina por algo y me sigues en silencio, me agarras por la cintura…',
   'Jugamos a que eres mi jefe y yo llegué tarde al trabajo…',
   'Te reto a un juego: si pierdes, haces lo que yo te diga toda la noche…',
@@ -342,6 +377,16 @@ export const SCENARIOS=[
   'Nos encontramos en un bar y hacemos como si no nos conociéramos…',
   'Te despierto en la mañana con besos y no te dejo levantarte de la cama…',
   'Jugamos verdad o reto, pero solo con retos…',
+  'Te encuentro en la cocina de madrugada, en pijama cortita, comiendo helado del bote…',
+  'Me pides que te dé un masaje, sin prisas, solo nosotros dos…',
+  'Jugamos a que soy tu secretaria y te traigo los papeles a tu oficina…',
+  'Me retas a un concurso de miradas: si pierdo, hago lo que tú digas…',
+  'Me despiertas con el desayuno en la cama, pero no me dejas comer hasta que te dé un beso…',
+  'Nos encontramos en el elevador, se va la luz y nos quedamos encerrados los dos…',
+  'Jugamos a las escondidas en la casa y me encuentras escondida en el clóset…',
+  'Me pides que practiquemos un baile lento, bien pegaditos…',
+  'Me dices que hoy mandas tú y yo obedezco todo lo que digas…',
+  'Te pido que me enseñes a cocinar, pero me distraes a cada rato…',
 ];
 export function pickScenario(){
   const last=LS.get('bff_scenarios',[])||[];
