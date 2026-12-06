@@ -1,8 +1,8 @@
 import { Renderer, Puppet, loadImage } from './rig.js';
-import { LS, BASE_PERSONA, profileText, guard, minorSignal, researchQuery, webSearch, complete, completeVision, updateProfile, localProfile, hasGroq, cleanKey, PROVIDERS, provKey, groqKeys, geminiKeys, ownGroqKeys, ownGeminiKeys, setGroqKeys, setGeminiKeys, listModels, provErrText, MAX_GROQ, MAX_GEMINI, ADULT_RULES, INTENSE_RULES, warmModels, updateTone, toneText, saveMemory, memoryText, pickScenario, detectAction, getLimits, learnLimits, limitsText } from './ai.js';
+import { LS, BASE_PERSONA, profileText, guard, minorSignal, researchQuery, webSearch, complete, completeVision, updateProfile, localProfile, hasGroq, cleanKey, PROVIDERS, provKey, KEY_PROVIDERS, ownKeys, allKeys, setKeys, listModels, provErrText, ADULT_RULES, INTENSE_RULES, warmModels, updateTone, toneText, saveMemory, memoryText, pickScenario, detectAction, getLimits, learnLimits, limitsText } from './ai.js';
 import * as V from './voice.js';
 
-const VERSION='1.8.5'; // única versión: también nombra la caché del service worker
+const VERSION='1.8.7'; // única versión: también nombra la caché del service worker
 const $=s=>document.querySelector(s);
 const ROOM={w:1248,h:832};
 // ---------- catálogo (agregar más outfits aquí; 'ready' = tiene poses con el cuarto nuevo) ----------
@@ -497,10 +497,9 @@ async function openSettings(){
      <p class="note">Dentro del +18: subo el tono sin esperar, más explícita y directa, tomo la iniciativa y no me corto. Solo texto, entre adultos.</p>
    </div>
    <div class="row"><label>Llaves de IA (opcionales, gratis, se guardan solo en este cel)</label>
-   ${[0,1,2,3,4].map(i=>`<div class="kb"><span class="kn">Groq ${i+1}${i===0?'':' (respaldo)'}</span><input type="password" data-groq="${i}" placeholder="gsk_…" autocomplete="off" autocapitalize="off" spellcheck="false" value="${ownGroqKeys()[i]?'••••••••':''}"><p class="note" id="kst-groq-${i}"></p></div>`).join('')}
-   ${[0,1,2,3].map(i=>`<div class="kb"><span class="kn">Gemini ${i+1}${i===0?'':' (respaldo)'}</span><input type="password" data-gem="${i}" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false" value="${ownGeminiKeys()[i]?'••••••••':''}"><p class="note" id="kst-gem-${i}"></p></div>`).join('')}
+   ${KEY_PROVIDERS.map(P=>Array.from({length:P.max},(_,i)=>`<div class="kb"><span class="kn"><span>${P.name}${P.max>1?' '+(i+1):''}${i?' (respaldo)':''}</span><a class="kget" href="${P.url}" target="_blank" rel="noopener">Sacar llave ↗</a></span><input type="password" data-k="${P.id}" data-i="${i}" placeholder="${P.hint}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${ownKeys(P.id)[i]?'••••••••':''}"></div>`).join('')).join('')}
    <p class="note" id="kMsg"></p>
-   <p class="note">Sin llaves uso un servicio gratis sin registro (más lento). Hasta 5 llaves de Groq (console.groq.com) se rotan solas; si una se acaba, paso a la siguiente. Hasta 4 de Gemini (aistudio.google.com). Groq va primero si hay llave. Se guardan solo en este dispositivo y no pisan las de los otros sitios.</p></div>
+   <p class="note">Orden de respaldo: Groq (hasta 5, se rotan solas; si una se acaba paso a la siguiente) → OpenRouter → Cohere → AIHubMix → Gemini → servicio gratis sin registro. Toca "Sacar llave ↗" para crearla gratis desde el cel. Se guardan solo en este dispositivo y no pisan las de los otros sitios.</p></div>
    <div class="row"><button class="btn red" id="sReset">🔄 Reiniciar conversación</button><p class="note">Borra la plática y lo que sabe de ti. Todo se guarda solo en este dispositivo.</p></div>
    <button class="btn pink" id="sSave">Guardar</button><p class="note" style="text-align:center">Mi BFF AI v${VERSION}</p>`, el=>{
     el.querySelector('#sVoice').onchange=e=>{ cfg.voice=e.target.value; saveCfg(); const sr2=el.querySelector('#sysRow'); if(sr2) sr2.style.display=cfg.voice==='system'?'block':'none'; };
@@ -510,24 +509,19 @@ async function openSettings(){
     if(sv){ fillSys(); if(typeof speechSynthesis!=='undefined') speechSynthesis.onvoiceschanged=fillSys; sv.onchange=e=>{ cfg.sysVoice=e.target.value||null; saveCfg(); }; }
     el.querySelector('#sRead').onchange=e=>{ cfg.readAloud=e.target.checked; saveCfg(); V.unlockAudio(); };
     const vt=el.querySelector('#sVoiceTest'); if(vt) vt.onclick=()=>{ V.unlockAudio(); V.speak('Hola, soy '+cfg.name+', ¿me escuchas?',cfg.voice,()=>{},cfg.voiceRate||1,cfg.sysVoice); };
-    const slots=(attr, existing)=>{ const out=[]; for(const inp of el.querySelectorAll(`[data-${attr}]`)){ const raw=inp.value.trim(); const i=+inp.dataset[attr]; if(raw.startsWith('••')) out[i]=existing[i]||''; else out[i]=cleanKey(raw); } return out.filter(Boolean); };
-    const flushKeys=()=>{
-      const g=setGroqKeys(slots('groq', ownGroqKeys()));
-      const m=setGeminiKeys(slots('gem', ownGeminiKeys()));
-      const ok=!!(g.ok&&m.ok);
+    const slotsOf=id=>{ const ex=ownKeys(id), out=[]; for(const inp of el.querySelectorAll(`input[data-k="${id}"]`)){ const raw=inp.value.trim(), i=+inp.dataset.i; out[i]= raw.startsWith('••') ? (ex[i]||'') : cleanKey(raw); } return out.filter(Boolean); };
+    const flushKeys=()=>{ let ok=true; for(const P of KEY_PROVIDERS){ if(!setKeys(P.id, slotsOf(P.id)).ok) ok=false; }
       const msg=el.querySelector('#kMsg');
-      if(msg){ msg.textContent=ok?'Guardado ✓':'No se pudieron guardar las llaves (el navegador bloqueó el almacenamiento). Prueba en Chrome, no en modo incógnito.'; msg.style.color=ok?'#7dffb0':'#ffd27a'; }
-      return ok;
-    };
-    for(const inp of el.querySelectorAll('input[data-groq],input[data-gem]')){
-      const isG='groq' in inp.dataset; const idx=+(isG?inp.dataset.groq:inp.dataset.gem);
-      const has=()=> (isG?ownGroqKeys():ownGeminiKeys())[idx];
+      if(msg){ msg.textContent = ok ? 'Guardado ✓' : 'No se pudieron guardar las llaves (el navegador bloqueó el almacenamiento). Prueba en Chrome, no en modo incógnito.'; msg.style.color = ok ? '#7dffb0' : '#ffd27a'; }
+      return ok; };
+    for(const inp of el.querySelectorAll('input[data-k]')){
+      const id=inp.dataset.k, idx=+inp.dataset.i;
       inp.onfocus=()=>{ if(inp.value.startsWith('••')) inp.value=''; };
-      inp.onblur=()=>{ if(!inp.value&&has()) inp.value='••••••••'; };
+      inp.onblur=()=>{ if(!inp.value && ownKeys(id)[idx]) inp.value='••••••••'; };
       let t=0; const later=()=>{ clearTimeout(t); t=setTimeout(flushKeys,400); };
       inp.oninput=later; inp.onchange=()=>{ clearTimeout(t); flushKeys(); };
     }
-    const svb=el.querySelector('#sSave'); if(svb) svb.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); flushKeys(); saveCfg(); /* no cierra hasta que veas Guardado ✓; toca fuera o ✕ para salir */ });
+    const svb=el.querySelector('#sSave'); if(svb) svb.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); flushKeys(); saveCfg(); });
     el.querySelector('#sAdult').onchange=e=>{ if(e.target.checked){ if(!confirm('🔞 Modo +18 (solo texto)\n\nConfirmo que tengo 18 años o más y quiero pláticas para adultos. Nada con menores, todo con consentimiento.\n\n¿Tengo 18 años o más?')){ e.target.checked=false; return; } cfg.adult=true; cfg.adultAt=Date.now(); }
       else cfg.adult=false; saveCfg(); syncAdult(); const ab=el.querySelector('#adultBox'); if(ab) ab.style.display=cfg.adult?'block':'none'; };
     el.querySelector('#sIntense').onchange=e=>{ cfg.intense=e.target.checked; saveCfg(); };
@@ -549,4 +543,4 @@ if(CAPTURE){ document.body.classList.add('capture'); }
 boot();
 // para pruebas
 function snap(){ her.phone=her.phoneT=0; camX=SPOTS.idle.cx; }
-window.__bff={keysStatus:()=>({groqOwn:ownGroqKeys().length,gemOwn:ownGeminiKeys().length,groqAll:groqKeys().length,gemAll:geminiKeys().length,groqOk:ownGroqKeys().every(k=>k.startsWith('gsk_')),gemOk:ownGeminiKeys().every(k=>k.startsWith('AIza'))}),holdBlink:()=>{ nextBlink=-1; blinkT=0.075; },snap,talk:t=>{ say(t,5000); fakeTalkUntil=T+4; },her,P,send,look,setVoice,say,cam:()=>cam,setOutfit:async id=>{ await loadOutfit(id,true); look.outfit=id; saveLook(); }, T:()=>T, layout, open:v=>{ forceOpen=v; }, toScreen:(x,y)=>toScreen(x,y), syncKeyboard, keyboardOffset, pinScroll, lockH:()=>lockH, appH:()=>getComputedStyle(document.documentElement).getPropertyValue('--appH').trim()};
+window.__bff={keysStatus:()=>{ const o={}, a={}; for(const P of KEY_PROVIDERS){ o[P.id]=ownKeys(P.id).length; a[P.id]=allKeys(P.id).length; } return {own:o,all:a}; },holdBlink:()=>{ nextBlink=-1; blinkT=0.075; },snap,talk:t=>{ say(t,5000); fakeTalkUntil=T+4; },her,P,send,look,setVoice,say,cam:()=>cam,setOutfit:async id=>{ await loadOutfit(id,true); look.outfit=id; saveLook(); }, T:()=>T, layout, open:v=>{ forceOpen=v; }, toScreen:(x,y)=>toScreen(x,y), syncKeyboard, keyboardOffset, pinScroll, lockH:()=>lockH, appH:()=>getComputedStyle(document.documentElement).getPropertyValue('--appH').trim()};

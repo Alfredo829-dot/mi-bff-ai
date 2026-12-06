@@ -166,6 +166,12 @@ export const PROVIDERS={
     pref:['openai/gpt-oss-120b','qwen/qwen3.8-27b','qwen/qwen3-32b','openai/gpt-oss-20b','moonshotai/kimi-k2-instruct-0905','moonshotai/kimi-k2-instruct'], adult:['qwen/qwen3.8-27b','qwen/qwen3-32b','moonshotai/kimi-k2-instruct-0905','moonshotai/kimi-k2-instruct','openai/gpt-oss-120b']},
   gemini:{name:'Gemini',ls:'bff_gemini',base:'https://generativelanguage.googleapis.com/v1beta',hint:'AIza…',site:'aistudio.google.com',
     pref:['gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.8-flash'], adult:['gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.8-flash']},
+  openrouter:{name:'OpenRouter',ls:'bff_openrouter',base:'https://openrouter.ai/api/v1',hint:'sk-or-…',site:'openrouter.ai',
+    pref:['openrouter/free','google/gemma-4-31b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free'], adult:['openrouter/free','google/gemma-4-31b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free']},
+  cohere:{name:'Cohere',ls:'bff_cohere',base:'https://api.cohere.com/compatibility/v1',hint:'Cohere key…',site:'dashboard.cohere.com',
+    pref:['command-a-03-2025','command-r-plus-08-2024','command-r-08-2024'], adult:['command-a-03-2025','command-r-plus-08-2024','command-r-08-2024']},
+  aihubmix:{name:'AIHubMix',ls:'bff_aihubmix',base:'https://aihubmix.com/v1',hint:'sk-…',site:'aihubmix.com',
+    pref:['gemma-4-31b-it-free','glm-4.7-flash-free','mimo-v2-flash-free'], adult:['gemma-4-31b-it-free','glm-4.7-flash-free','mimo-v2-flash-free']},
 };
 // orden normal (rápido y estable) y orden +18 (del que menos se niega al que más; ver README)
 // Solo proveedores gratis SIN tarjeta (nov 2026): Mistral y Cerebras ya exigen pago/tarjeta para la API, se quitaron.
@@ -173,42 +179,53 @@ export const PROVIDERS={
 const ORDER={ normal:['groq','gemini'], adult:['gemini','groq'] };
 export const OWN_NS='bff_';
 export const KEY_NS=['bff_','bffs_','bffrosa_'];
+// Proveedores con llave: cuántas llaves admite cada uno y dónde se saca gratis (para el botón "Sacar llave ↗" de ⚙).
+export const KEY_PROVIDERS=[
+  {id:'groq',name:'Groq',max:5,hint:'gsk_…',url:'https://console.groq.com/keys',free:'~30 req/min, 1000/día por modelo'},
+  {id:'openrouter',name:'OpenRouter',max:2,hint:'sk-or-…',url:'https://openrouter.ai/settings/keys',free:'modelos :free, 20 req/min y 50/día por cuenta'},
+  {id:'cohere',name:'Cohere',max:1,hint:'llave trial…',url:'https://dashboard.cohere.com/api-keys',free:'trial: 1000 llamadas/mes, 20 req/min'},
+  {id:'aihubmix',name:'AIHubMix',max:1,hint:'sk-…',url:'https://console.aihubmix.com/workspaces/default/keys',free:'modelos -free: 5 req/min, 100-500/día'},
+  {id:'gemini',name:'Gemini',max:4,hint:'AIza…',url:'https://aistudio.google.com/apikey',free:'límite gratis por proyecto (flash/flash-lite)'},
+];
 export const MAX_GROQ=5, MAX_GEMINI=4;
-const collectKeys=(suffix,single,nss)=>{
+const maxOf=id=>(KEY_PROVIDERS.find(p=>p.id===id)||{max:1}).max;
+const collectKeys=(prov,nss)=>{
   const list=[];
   for(const ns of nss){
-    const arr=LS.get(ns+suffix,[]);
+    const arr=LS.get(ns+prov+'_keys',[]);
     for(const k of (Array.isArray(arr)?arr:[]).map(cleanKey)) if(k&&!list.includes(k)) list.push(k);
-    const one=cleanKey(LS.get(ns+single,'')); if(one&&!list.includes(one)) list.push(one);
+    const one=cleanKey(LS.get(ns+prov,'')); if(one&&!list.includes(one)) list.push(one);
   }
   return list;
 };
-export const ownGroqKeys=()=>collectKeys('groq_keys','groq',[OWN_NS]).slice(0,MAX_GROQ);
-export const ownGeminiKeys=()=>collectKeys('gemini_keys','gemini',[OWN_NS]).slice(0,MAX_GEMINI);
-export function groqKeys(){ return collectKeys('groq_keys','groq',KEY_NS); }
-export function geminiKeys(){ return collectKeys('gemini_keys','gemini',KEY_NS); }
-export function setGroqKeys(keys){
-  const list=(keys||[]).map(cleanKey).filter(Boolean).slice(0,MAX_GROQ);
-  const ok=LS.set(OWN_NS+'groq_keys', list)!==false;
-  if(list[0]) LS.set(OWN_NS+'groq', list[0]); else LS.del(OWN_NS+'groq');
-  LS.del(OWN_NS+'models_groq');
-  const got=ownGroqKeys();
+export const ownKeys=prov=>collectKeys(prov,[OWN_NS]).slice(0,maxOf(prov));
+export const allKeys=prov=>collectKeys(prov,KEY_NS);
+export function setKeys(prov,keys){
+  const list=(keys||[]).map(cleanKey).filter(Boolean).slice(0,maxOf(prov));
+  const ok=LS.set(OWN_NS+prov+'_keys', list)!==false;
+  if(list[0]) LS.set(OWN_NS+prov, list[0]); else LS.del(OWN_NS+prov);
+  LS.del(OWN_NS+'models_'+prov);
+  const got=ownKeys(prov);
   return {list, ok:ok && got.length===list.length && got.every((k,i)=>k===list[i])};
 }
-export function setGeminiKeys(keys){
-  const list=(keys||[]).map(cleanKey).filter(Boolean).slice(0,MAX_GEMINI);
-  const ok=LS.set(OWN_NS+'gemini_keys', list)!==false;
-  if(list[0]) LS.set(OWN_NS+'gemini', list[0]); else LS.del(OWN_NS+'gemini');
-  LS.del(OWN_NS+'models_gemini');
-  const got=ownGeminiKeys();
-  return {list, ok:ok && got.length===list.length && got.every((k,i)=>k===list[i])};
+// compat con el código anterior
+export const ownGroqKeys=()=>ownKeys('groq'), ownGeminiKeys=()=>ownKeys('gemini');
+export const groqKeys=()=>allKeys('groq'), geminiKeys=()=>allKeys('gemini');
+export const setGroqKeys=k=>setKeys('groq',k), setGeminiKeys=k=>setKeys('gemini',k);
+export const provKey=p=>allKeys(p)[0]||'';
+// cadena de respaldo: Groq (rotación) -> OpenRouter / Cohere / AIHubMix -> Gemini -> (Pollinations sin llave, en complete)
+const EXTRA=['openrouter','cohere','aihubmix'];
+export function provOrder(opts={}){
+  const base=(opts.order&&opts.order.length)?opts.order.slice():(allKeys('groq').length?['groq','gemini']:ORDER[opts.adult?'adult':'normal'].slice());
+  const out=[]; const gi=base.indexOf('gemini');
+  base.forEach((p,i)=>{ if(i===gi) for(const e of EXTRA) if(!out.includes(e)&&!base.includes(e)) out.push(e); if(!out.includes(p)) out.push(p); });
+  if(gi<0) for(const e of EXTRA) if(!out.includes(e)) out.push(e);
+  return out;
 }
-export const provKey=p=> (p==='groq'?groqKeys():p==='gemini'?geminiKeys():[cleanKey(LS.get(OWN_NS+p,''))].filter(Boolean))[0]||'';
-export function provOrder(opts={}){ if(opts.order&&opts.order.length) return opts.order; return groqKeys().length?['groq','gemini']:ORDER[opts.adult?'adult':'normal']; }
-const coolUntil=new Map(); const rrIdx={groq:0,gemini:0};
+const coolUntil=new Map(); const rrIdx={};
 export function coolKey(k,ms=60000){ if(k) coolUntil.set(k, Date.now()+(ms||60000)); }
 function rotateKeys(prov){
-  const all=prov==='gemini'?geminiKeys():groqKeys();
+  const all=allKeys(prov);
   const now=Date.now(); const ready=all.filter(k=>(coolUntil.get(k)||0)<=now);
   if(!ready.length) return [];
   const i=(rrIdx[prov]||0)%ready.length; rrIdx[prov]=i+1;
@@ -251,8 +268,8 @@ async function call(prov, key, model, messages, opts={}){
         body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents,safetySettings:th,generationConfig:{temperature:opts.temperature??CHAT_TEMP,topP:0.95,maxOutputTokens:max+600,...(opts.json?{responseMimeType:'application/json'}:{})}})});
     } else {
       const body={model,messages:messages.map(m=>({...m,content:Array.isArray(m.content)?m.content.filter(p=>p.type==='text').map(p=>p.text).join(' '):m.content})),temperature:opts.temperature??CHAT_TEMP,...(opts.json?{response_format:{type:'json_object'}}:{})};
-      body.max_completion_tokens=max; body.top_p=0.95; if(stream) body.stream=true;
-      if(gpt(model)) body.reasoning_effort='low';
+      if(prov==='groq') body.max_completion_tokens=max; else body.max_tokens=max; body.top_p=0.95; if(stream) body.stream=true;
+      if(gpt(model)&&prov==='groq') body.reasoning_effort='low';
       if(prov==='groq'&&/qwen/.test(model)) body.reasoning_format='hidden';
       r=await fetch(`${P.base}/chat/completions`,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(body)});
     }
