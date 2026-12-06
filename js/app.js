@@ -1,8 +1,8 @@
 import { Renderer, Puppet, loadImage } from './rig.js';
-import { LS, BASE_PERSONA, profileText, guard, minorSignal, researchQuery, webSearch, complete, completeVision, updateProfile, localProfile, hasGroq, cleanKey, PROVIDERS, provKey, geminiKeys, setGeminiKeys, listModels, provErrText, ADULT_RULES, INTENSE_RULES, warmModels, updateTone, toneText, saveMemory, memoryText, pickScenario, detectAction, getLimits, learnLimits, limitsText } from './ai.js';
+import { LS, BASE_PERSONA, profileText, guard, minorSignal, researchQuery, webSearch, complete, completeVision, updateProfile, localProfile, hasGroq, cleanKey, PROVIDERS, provKey, groqKeys, geminiKeys, ownGroqKeys, ownGeminiKeys, setGroqKeys, setGeminiKeys, listModels, provErrText, MAX_GROQ, MAX_GEMINI, ADULT_RULES, INTENSE_RULES, warmModels, updateTone, toneText, saveMemory, memoryText, pickScenario, detectAction, getLimits, learnLimits, limitsText } from './ai.js';
 import * as V from './voice.js';
 
-const VERSION='1.8.4'; // única versión: también nombra la caché del service worker
+const VERSION='1.8.5'; // única versión: también nombra la caché del service worker
 const $=s=>document.querySelector(s);
 const ROOM={w:1248,h:832};
 // ---------- catálogo (agregar más outfits aquí; 'ready' = tiene poses con el cuarto nuevo) ----------
@@ -497,12 +497,12 @@ async function openSettings(){
      <p class="note">Dentro del +18: subo el tono sin esperar, más explícita y directa, tomo la iniciativa y no me corto. Solo texto, entre adultos.</p>
    </div>
    <div class="row"><label>Llaves de IA (opcionales, gratis, se guardan solo en este cel)</label>
-   ${Object.entries(PROVIDERS).map(([id,P])=> id==='gemini'
-     ? [0,1,2,3].map(i=>`<div class="kb"><span class="kn">Gemini ${i+1}${i===0?'':' (respaldo)'}</span><input type="password" data-gem="${i}" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false" value="${geminiKeys()[i]?'••••••••':''}"><p class="note" id="kst-gem-${i}">${i===0&&geminiKeys().length?'Probando…':''}</p></div>`).join('')
-     : `<div class="kb"><span class="kn">${P.name}</span><input type="password" data-prov="${id}" placeholder="${P.hint}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${provKey(id)?'••••••••':''}"><p class="note" id="kst-${id}">${provKey(id)?'Probando…':''}</p></div>`).join('')}
-   <p class="note">Sin llaves uso un servicio gratis sin registro (más lento y se niega más en +18). Llaves gratis sin tarjeta: console.groq.com y aistudio.google.com (Gemini). De Gemini puedes poner hasta 4: si una falla o se acaba su límite, uso la siguiente sola. Mistral y Cerebras ya piden pago, por eso no están.</p></div>
+   ${[0,1,2,3,4].map(i=>`<div class="kb"><span class="kn">Groq ${i+1}${i===0?'':' (respaldo)'}</span><input type="password" data-groq="${i}" placeholder="gsk_…" autocomplete="off" autocapitalize="off" spellcheck="false" value="${ownGroqKeys()[i]?'••••••••':''}"><p class="note" id="kst-groq-${i}"></p></div>`).join('')}
+   ${[0,1,2,3].map(i=>`<div class="kb"><span class="kn">Gemini ${i+1}${i===0?'':' (respaldo)'}</span><input type="password" data-gem="${i}" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false" value="${ownGeminiKeys()[i]?'••••••••':''}"><p class="note" id="kst-gem-${i}"></p></div>`).join('')}
+   <p class="note" id="kMsg"></p>
+   <p class="note">Sin llaves uso un servicio gratis sin registro (más lento). Hasta 5 llaves de Groq (console.groq.com) se rotan solas; si una se acaba, paso a la siguiente. Hasta 4 de Gemini (aistudio.google.com). Groq va primero si hay llave. Se guardan solo en este dispositivo y no pisan las de los otros sitios.</p></div>
    <div class="row"><button class="btn red" id="sReset">🔄 Reiniciar conversación</button><p class="note">Borra la plática y lo que sabe de ti. Todo se guarda solo en este dispositivo.</p></div>
-   <button class="btn pink" id="sSave" data-close>Guardar</button><p class="note" style="text-align:center">Mi BFF AI v${VERSION}</p>`, el=>{
+   <button class="btn pink" id="sSave">Guardar</button><p class="note" style="text-align:center">Mi BFF AI v${VERSION}</p>`, el=>{
     el.querySelector('#sVoice').onchange=e=>{ cfg.voice=e.target.value; saveCfg(); const sr2=el.querySelector('#sysRow'); if(sr2) sr2.style.display=cfg.voice==='system'?'block':'none'; };
     const sr=el.querySelector('#sRate'); if(sr) sr.oninput=e=>{ cfg.voiceRate=+e.target.value; saveCfg(); const n=el.querySelector('#sRateNote'); if(n) n.textContent=Math.round(cfg.voiceRate*100)+'% (1 = normal)'; };
     const sv=el.querySelector('#sSysVoice');
@@ -510,30 +510,27 @@ async function openSettings(){
     if(sv){ fillSys(); if(typeof speechSynthesis!=='undefined') speechSynthesis.onvoiceschanged=fillSys; sv.onchange=e=>{ cfg.sysVoice=e.target.value||null; saveCfg(); }; }
     el.querySelector('#sRead').onchange=e=>{ cfg.readAloud=e.target.checked; saveCfg(); V.unlockAudio(); };
     const vt=el.querySelector('#sVoiceTest'); if(vt) vt.onclick=()=>{ V.unlockAudio(); V.speak('Hola, soy '+cfg.name+', ¿me escuchas?',cfg.voice,()=>{},cfg.voiceRate||1,cfg.sysVoice); };
-    for(const gIn of el.querySelectorAll('input[data-gem]')){ const idx=+gIn.dataset.gem, kSt=el.querySelector('#kst-gem-'+idx); let kT=0, kN=0;
-      const testGem=async()=>{ const ks=geminiKeys(); const n=++kN; if(!ks.length){ if(kSt) kSt.textContent=''; return; }
-        if(kSt) kSt.textContent='Probando llave…'; try{ const ms=await listModels('gemini',ks[0]); if(n!==kN) return; if(kSt) kSt.textContent=ms.length?`✅ Gemini conectado (${ms[0]}), ${ks.length} llave(s).`:`⚠️ La llave sirve pero Gemini no ofrece modelos de chat.`; }
-        catch(e){ if(n!==kN) return; if(kSt) kSt.textContent='❌ '+provErrText(e); } };
-      const saveGem=()=>{ const raw=gIn.value; if(raw.startsWith('••')) return; const cur=geminiKeys(); cur[idx]=cleanKey(raw); setGeminiKeys(cur); for(const w of [...warned]) if(w.startsWith('gemini:')) warned.delete(w); testGem(); };
-      gIn.onfocus=()=>{ if(gIn.value.startsWith('••')) gIn.value=''; };
-      gIn.oninput=()=>{ clearTimeout(kT); kT=setTimeout(saveGem,350); };
-      gIn.onchange=()=>{ clearTimeout(kT); saveGem(); };
-      gIn.onblur=()=>{ if(!gIn.value&&geminiKeys()[idx]) gIn.value='••••••••'; };
-      if(idx===0&&geminiKeys().length) testGem(); }
-    for(const kIn of el.querySelectorAll('input[data-prov]')){ const prov=kIn.dataset.prov, P=PROVIDERS[prov], kSt=el.querySelector('#kst-'+prov); let kT=0, kN=0;
-      const testKey=async()=>{ const k=provKey(prov); const n=++kN; if(!k){ kSt.textContent=''; return; }
-        kSt.textContent='Probando llave…'; try{ const ms=await listModels(prov,k); if(n!==kN) return; kSt.textContent=ms.length?`✅ ${P.name} conectado (${ms[0]}).`:`⚠️ La llave sirve pero ${P.name} no ofrece modelos de chat.`; }
-        catch(e){ if(n!==kN) return; kSt.textContent='❌ '+provErrText(e); } };
-      const saveKey=()=>{ const raw=kIn.value; if(raw.startsWith('••')) return; const v=cleanKey(raw); if(v) LS.set(P.ls,v); else LS.del(P.ls); LS.del('bff_models_'+prov); for(const w of [...warned]) if(w.startsWith(prov+':')) warned.delete(w); testKey(); };
-      kIn.onfocus=()=>{ if(kIn.value.startsWith('••')) kIn.value=''; };
-      kIn.oninput=()=>{ clearTimeout(kT); kT=setTimeout(saveKey,350); };
-      kIn.onchange=()=>{ clearTimeout(kT); saveKey(); };
-      kIn.onblur=()=>{ if(!kIn.value&&provKey(prov)) kIn.value='••••••••'; };
-      if(provKey(prov)) testKey(); }
+    const slots=(attr, existing)=>{ const out=[]; for(const inp of el.querySelectorAll(`[data-${attr}]`)){ const raw=inp.value.trim(); const i=+inp.dataset[attr]; if(raw.startsWith('••')) out[i]=existing[i]||''; else out[i]=cleanKey(raw); } return out.filter(Boolean); };
+    const flushKeys=()=>{
+      const g=setGroqKeys(slots('groq', ownGroqKeys()));
+      const m=setGeminiKeys(slots('gem', ownGeminiKeys()));
+      const ok=!!(g.ok&&m.ok);
+      const msg=el.querySelector('#kMsg');
+      if(msg){ msg.textContent=ok?'Guardado ✓':'No se pudieron guardar las llaves (el navegador bloqueó el almacenamiento). Prueba en Chrome, no en modo incógnito.'; msg.style.color=ok?'#7dffb0':'#ffd27a'; }
+      return ok;
+    };
+    for(const inp of el.querySelectorAll('input[data-groq],input[data-gem]')){
+      const isG='groq' in inp.dataset; const idx=+(isG?inp.dataset.groq:inp.dataset.gem);
+      const has=()=> (isG?ownGroqKeys():ownGeminiKeys())[idx];
+      inp.onfocus=()=>{ if(inp.value.startsWith('••')) inp.value=''; };
+      inp.onblur=()=>{ if(!inp.value&&has()) inp.value='••••••••'; };
+      let t=0; const later=()=>{ clearTimeout(t); t=setTimeout(flushKeys,400); };
+      inp.oninput=later; inp.onchange=()=>{ clearTimeout(t); flushKeys(); };
+    }
+    const svb=el.querySelector('#sSave'); if(svb) svb.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); flushKeys(); saveCfg(); /* no cierra hasta que veas Guardado ✓; toca fuera o ✕ para salir */ });
     el.querySelector('#sAdult').onchange=e=>{ if(e.target.checked){ if(!confirm('🔞 Modo +18 (solo texto)\n\nConfirmo que tengo 18 años o más y quiero pláticas para adultos. Nada con menores, todo con consentimiento.\n\n¿Tengo 18 años o más?')){ e.target.checked=false; return; } cfg.adult=true; cfg.adultAt=Date.now(); }
       else cfg.adult=false; saveCfg(); syncAdult(); const ab=el.querySelector('#adultBox'); if(ab) ab.style.display=cfg.adult?'block':'none'; };
     el.querySelector('#sIntense').onchange=e=>{ cfg.intense=e.target.checked; saveCfg(); };
-    const svb=el.querySelector('#sSave'); if(svb) svb.addEventListener('click',()=>saveCfg());
     const dl=el.querySelector('#sDl'); if(dl) dl.onclick=()=>{ dl.disabled=true; dl.textContent='Descargando…'; downloadVoice(p=>{ const i=el.querySelector('#sProg'); if(i) i.style.width=Math.round(p*100)+'%'; }).then(ok=>{ dl.textContent=ok?'✅ Lista':'❌ No se pudo, reintenta'; dl.disabled=ok; }); };
     const del=el.querySelector('#sDel'); if(del) del.onclick=async()=>{ if(!confirm('¿Borrar la voz natural descargada? Se puede volver a descargar después.')) return; del.disabled=true; del.textContent='Borrando…'; await V.clearPiperCache(); del.textContent='✅ Borrada'; const vn=el.querySelector('#vNote'); if(vn) vn.textContent='Voz borrada. Puedes volver a descargarla.'; };
     let resetArmed=false, resetTimer=null;
@@ -552,4 +549,4 @@ if(CAPTURE){ document.body.classList.add('capture'); }
 boot();
 // para pruebas
 function snap(){ her.phone=her.phoneT=0; camX=SPOTS.idle.cx; }
-window.__bff={holdBlink:()=>{ nextBlink=-1; blinkT=0.075; },snap,talk:t=>{ say(t,5000); fakeTalkUntil=T+4; },her,P,send,look,setVoice,say,cam:()=>cam,setOutfit:async id=>{ await loadOutfit(id,true); look.outfit=id; saveLook(); }, T:()=>T, layout, open:v=>{ forceOpen=v; }, toScreen:(x,y)=>toScreen(x,y), syncKeyboard, keyboardOffset, pinScroll, lockH:()=>lockH, appH:()=>getComputedStyle(document.documentElement).getPropertyValue('--appH').trim()};
+window.__bff={keysStatus:()=>({groqOwn:ownGroqKeys().length,gemOwn:ownGeminiKeys().length,groqAll:groqKeys().length,gemAll:geminiKeys().length,groqOk:ownGroqKeys().every(k=>k.startsWith('gsk_')),gemOk:ownGeminiKeys().every(k=>k.startsWith('AIza'))}),holdBlink:()=>{ nextBlink=-1; blinkT=0.075; },snap,talk:t=>{ say(t,5000); fakeTalkUntil=T+4; },her,P,send,look,setVoice,say,cam:()=>cam,setOutfit:async id=>{ await loadOutfit(id,true); look.outfit=id; saveLook(); }, T:()=>T, layout, open:v=>{ forceOpen=v; }, toScreen:(x,y)=>toScreen(x,y), syncKeyboard, keyboardOffset, pinScroll, lockH:()=>lockH, appH:()=>getComputedStyle(document.documentElement).getPropertyValue('--appH').trim()};

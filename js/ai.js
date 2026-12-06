@@ -1,5 +1,5 @@
 // Mi BFF AI — cerebro: proveedores gratis, investigación, perfil implícito, filtros
-const LS = { get:(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v);}catch{ return d; } }, set:(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} }, del:k=>localStorage.removeItem(k) };
+const LS = { get:(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v);}catch{ return d; } }, set:(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); return localStorage.getItem(k)!=null; }catch{ return false; } }, del:k=>localStorage.removeItem(k) };
 export { LS };
 
 // REGLA OBLIGATORIA — EL USUARIO MANDA EN LA CONVERSACIÓN (sin afectar a terceros).
@@ -169,24 +169,50 @@ export const PROVIDERS={
 };
 // orden normal (rápido y estable) y orden +18 (del que menos se niega al que más; ver README)
 // Solo proveedores gratis SIN tarjeta (nov 2026): Mistral y Cerebras ya exigen pago/tarjeta para la API, se quitaron.
+
 const ORDER={ normal:['groq','gemini'], adult:['gemini','groq'] };
-try{ ['bff_mistral','bff_cerebras','bff_models_mistral','bff_models_cerebras'].forEach(k=>localStorage.removeItem(k)); }catch{}
-export const provKey=p=>cleanKey(LS.get(PROVIDERS[p].ls,''));
-// Gemini con respaldo: hasta 4 llaves, se prueban en orden hasta que una funcione.
-// La llave vieja (una sola) sigue valiendo: se usa como una más de la lista.
-export function geminiKeys(){
-  const arr=LS.get('bff_gemini_keys',[]);
-  const list=(Array.isArray(arr)?arr:[]).map(cleanKey).filter(Boolean);
-  const single=provKey('gemini');
-  if(single && !list.includes(single)) list.push(single);
-  return list.slice(0,4);
+export const OWN_NS='bff_';
+export const KEY_NS=['bff_','bffs_','bffrosa_'];
+export const MAX_GROQ=5, MAX_GEMINI=4;
+const collectKeys=(suffix,single,nss)=>{
+  const list=[];
+  for(const ns of nss){
+    const arr=LS.get(ns+suffix,[]);
+    for(const k of (Array.isArray(arr)?arr:[]).map(cleanKey)) if(k&&!list.includes(k)) list.push(k);
+    const one=cleanKey(LS.get(ns+single,'')); if(one&&!list.includes(one)) list.push(one);
+  }
+  return list;
+};
+export const ownGroqKeys=()=>collectKeys('groq_keys','groq',[OWN_NS]).slice(0,MAX_GROQ);
+export const ownGeminiKeys=()=>collectKeys('gemini_keys','gemini',[OWN_NS]).slice(0,MAX_GEMINI);
+export function groqKeys(){ return collectKeys('groq_keys','groq',KEY_NS); }
+export function geminiKeys(){ return collectKeys('gemini_keys','gemini',KEY_NS); }
+export function setGroqKeys(keys){
+  const list=(keys||[]).map(cleanKey).filter(Boolean).slice(0,MAX_GROQ);
+  const ok=LS.set(OWN_NS+'groq_keys', list)!==false;
+  if(list[0]) LS.set(OWN_NS+'groq', list[0]); else LS.del(OWN_NS+'groq');
+  LS.del(OWN_NS+'models_groq');
+  const got=ownGroqKeys();
+  return {list, ok:ok && got.length===list.length && got.every((k,i)=>k===list[i])};
 }
 export function setGeminiKeys(keys){
-  const list=(keys||[]).map(cleanKey).filter(Boolean).slice(0,4);
-  LS.set('bff_gemini_keys', list);
-  if(list[0]) LS.set(PROVIDERS.gemini.ls, list[0]); else LS.del(PROVIDERS.gemini.ls);
-  LS.del('bff_models_gemini');
-  return list;
+  const list=(keys||[]).map(cleanKey).filter(Boolean).slice(0,MAX_GEMINI);
+  const ok=LS.set(OWN_NS+'gemini_keys', list)!==false;
+  if(list[0]) LS.set(OWN_NS+'gemini', list[0]); else LS.del(OWN_NS+'gemini');
+  LS.del(OWN_NS+'models_gemini');
+  const got=ownGeminiKeys();
+  return {list, ok:ok && got.length===list.length && got.every((k,i)=>k===list[i])};
+}
+export const provKey=p=> (p==='groq'?groqKeys():p==='gemini'?geminiKeys():[cleanKey(LS.get(OWN_NS+p,''))].filter(Boolean))[0]||'';
+export function provOrder(opts={}){ if(opts.order&&opts.order.length) return opts.order; return groqKeys().length?['groq','gemini']:ORDER[opts.adult?'adult':'normal']; }
+const coolUntil=new Map(); const rrIdx={groq:0,gemini:0};
+export function coolKey(k,ms=60000){ if(k) coolUntil.set(k, Date.now()+(ms||60000)); }
+function rotateKeys(prov){
+  const all=prov==='gemini'?geminiKeys():groqKeys();
+  const now=Date.now(); const ready=all.filter(k=>(coolUntil.get(k)||0)<=now);
+  if(!ready.length) return [];
+  const i=(rrIdx[prov]||0)%ready.length; rrIdx[prov]=i+1;
+  return [...ready.slice(i), ...ready.slice(0,i)];
 }
 export const CHAT_TEMP=1; // chat un poco más suelta; el perfil JSON sigue en 0.2
 export const anyKey=()=>Object.keys(PROVIDERS).some(p=>provKey(p));
@@ -213,7 +239,7 @@ export function geminiParts(content){
 async function call(prov, key, model, messages, opts={}){
   const P=PROVIDERS[prov]; let r, max=(opts.max??400)+(thinky(model)?700:0);
   // tope de espera: si un proveedor se cuelga, pasamos al siguiente en vez de dejar a Vale muda
-  const ac=new AbortController(), to=setTimeout(()=>ac.abort(),opts.timeout??(thinky(model)?20000:15000));
+  const ac=new AbortController(), to=setTimeout(()=>ac.abort(),opts.timeout??(thinky(model)?10000:8000));
   const stream=!!opts.onDelta&&!opts.json; // streaming SSE (idea de SillyTavern): el texto aparece mientras llega
   try{
     if(prov==='gemini'){
@@ -285,21 +311,29 @@ async function viaProviderKey(prov, key, messages, opts){
 }
 // Con Gemini se prueban las llaves en orden: si una es rechazada o se acaba su
 // límite, se pasa a la siguiente sola. Groq usa su única llave.
+
 async function viaProvider(prov, messages, opts){
-  const keys = prov==='gemini' ? geminiKeys() : [provKey(prov)].filter(Boolean);
+  const keys=rotateKeys(prov);
+  if(!keys.length){ const e=new ProvErr(prov,429,'llaves en enfriamiento'); e.wait=20+Math.floor(Math.random()*41); throw e; }
   let last, refused=0;
   for(const key of keys){
     try{ return await viaProviderKey(prov,key,messages,opts); }
     catch(e){
-      if(e.refusal){ refused++; continue; }
+      if(e.refusal){ refused++; last=e; continue; }
       last=e;
-      if(![401,402,403,429].includes(e.status)) throw e; // error de llave o límite: probar la siguiente llave
+      if([401,402,403,429].includes(e.status)){
+        const ra=Math.max(60, +e.wait||60);
+        coolKey(key, ra*1000);
+        continue;
+      }
+      throw e;
     }
   }
   if(refused){ const e=Object.assign(new ProvErr(prov,200,'se negó'),{refusal:true}); throw e; }
+  if(last&&last.status===429) last.wait=Math.max(20, Math.min(60, +last.wait|| (20+Math.floor(Math.random()*41))));
   throw last||new ProvErr(prov,404,'sin modelos');
 }
-// Visión: solo Gemini ve fotos (Groq no tiene modelo de visión, nov 2026). Lanza si no hay llave.
+
 export async function completeVision(messages, opts={}){
   if(!geminiKeys().length) throw new ProvErr('gemini',401,'sin llave');
   return viaProvider('gemini', messages, opts);
@@ -319,7 +353,7 @@ async function polli(messages, opts={}){
 // cadena: proveedores con llave (en el orden del modo) -> Pollinations sin llave. En +18, una negativa pasa al siguiente.
 export async function complete(messages, opts={}){
   const errs=[]; let refusals=0;
-  for(const prov of ORDER[opts.adult?'adult':'normal']){
+  for(const prov of provOrder(opts)){
     if(!provKey(prov)) continue;
     try{ const r=await viaProvider(prov,messages,opts); r.errs=errs; return r; }
     catch(e){ if(e.refusal) refusals++; else errs.push(e); console.warn(prov,e.status,e.message); }

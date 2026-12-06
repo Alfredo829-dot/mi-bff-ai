@@ -104,7 +104,7 @@ body.voice-mode #bar{background:linear-gradient(transparent,#000c)}
 
 .m .meta .via{font-size:10px;opacity:.8;margin-right:4px}.m .meta .via.respaldo{color:#ffd27a}.m .meta .via.groq{color:#9ff0b0}
 body.capture #bar,body.capture #chat,body.capture #gear,body.capture #bubble,body.capture #chatBg,body.capture #plusMenu{display:none!important}
-.kb{display:grid;grid-template-columns:78px 1fr;gap:4px 8px;align-items:center;margin:6px 0}.kb .kn{font-size:13px;opacity:.85}.kb .note{grid-column:1/3;margin:0}
+.kb{display:grid;grid-template-columns:120px 1fr;gap:4px 8px;align-items:center;margin:6px 0}.kb .kn{font-size:13px;opacity:.85}.kb .note{grid-column:1/3;margin:0}
 .m .meta .via.key{color:#9ff0b0}
 #loader .ltag{font-size:13px;color:#e9d6f5cc;margin-top:-6px;position:relative}
 #loader>*{position:relative}
@@ -135,3 +135,5 @@ body.capture #bar,body.capture #chat,body.capture #gear,body.capture #bubble,bod
 
 #blush{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;background:radial-gradient(ellipse at 50% 28%,#ff4d6d66 0%,#ff4d6d22 45%,transparent 65%);transition:opacity .7s}
 body.blushing #blush{opacity:1}
+
+#kMsg{font-weight:700;min-height:1.2em}
