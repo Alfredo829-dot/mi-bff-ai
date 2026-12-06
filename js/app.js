@@ -2,7 +2,7 @@ import { Renderer, Puppet, loadImage } from './rig.js';
 import { LS, BASE_PERSONA, profileText, guard, minorSignal, researchQuery, webSearch, complete, completeVision, updateProfile, localProfile, hasGroq, cleanKey, PROVIDERS, provKey, geminiKeys, setGeminiKeys, listModels, provErrText, ADULT_RULES, INTENSE_RULES, warmModels, updateTone, toneText, saveMemory, memoryText, pickScenario, detectAction, getLimits, learnLimits, limitsText } from './ai.js';
 import * as V from './voice.js';
 
-const VERSION='1.8.1'; // única versión: también nombra la caché del service worker
+const VERSION='1.8.2'; // única versión: también nombra la caché del service worker
 const $=s=>document.querySelector(s);
 const ROOM={w:1248,h:832};
 // ---------- catálogo (agregar más outfits aquí; 'ready' = tiene poses con el cuarto nuevo) ----------
@@ -96,10 +96,16 @@ const toRoom=(sx,sy)=>[(sx-cam.ax-cam.aw/2)/cam.k+cam.cx,(sy-cam.ay-cam.ah/2)/ca
 let lockW=innerWidth, lockH=innerHeight;
 function lockAppH(){ lockH=innerHeight; document.documentElement.style.setProperty('--appH', lockH+'px'); }
 lockAppH();
+function pinScroll(){ try{ scrollTo(0,0); document.documentElement.scrollTop=0; document.body.scrollTop=0; }catch{} }
+// Offset only if the keyboard overlays the layout viewport. Uses the REAL innerHeight (not --appH).
+function keyboardOffset(vv, innerH){
+  vv=vv||window.visualViewport; innerH=(innerH==null)?innerHeight:innerH;
+  if(!vv) return 0;
+  return Math.max(0, Math.round(innerH - vv.height - (vv.offsetTop||0)));
+}
 function syncKeyboard(){
-  const vv=window.visualViewport; let kb=0;
-  if(vv) kb=Math.max(0, Math.round((lockH||innerHeight) - (vv.height + vv.offsetTop)));
-  document.documentElement.style.setProperty('--kb', kb+'px');
+  pinScroll();
+  document.documentElement.style.setProperty('--kb', keyboardOffset()+'px');
   const bar=$('#bar'); if(bar) document.documentElement.style.setProperty('--barH', bar.offsetHeight+'px');
   const box=$('#msgs'); if(box) box.scrollTop=box.scrollHeight;
 }
@@ -116,6 +122,7 @@ if(window.visualViewport){
   visualViewport.addEventListener('resize', syncKeyboard);
   visualViewport.addEventListener('scroll', syncKeyboard);
 }
+addEventListener('scroll', ()=>{ if(document.activeElement&&document.activeElement.id==='txt') pinScroll(); }, {passive:true});
 // ---------- ambiente del cuarto: polvo flotando, luz según la hora, mirada que sigue ----------
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fx=$('#fx'), fxc=fx.getContext('2d');
@@ -392,7 +399,7 @@ function poke(){ const t=performance.now(); if(t-lastPoke<800) return; lastPoke=
 const txt=$('#txt');
 function syncComposer(){ document.body.classList.toggle('has-text', !!(txt.value||'').trim()); if(!voiceMode) txt.placeholder='Escribe un mensaje'; const bar=$('#bar'); if(bar) document.documentElement.style.setProperty('--barH', bar.offsetHeight+'px'); }
 txt.addEventListener('input',()=>{ txt.style.height='auto'; txt.style.height=Math.min(120,txt.scrollHeight)+'px'; userTyping=T+2.5; lastUserAt=Date.now(); nudged=false; syncComposer(); });
-txt.addEventListener('focus',()=>{ userTyping=T+3; syncKeyboard(); });
+txt.addEventListener('focus',()=>{ userTyping=T+3; pinScroll(); syncKeyboard(); setTimeout(syncKeyboard,50); setTimeout(syncKeyboard,300); });
 txt.addEventListener('blur',()=>setTimeout(syncKeyboard,80));
 txt.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('#bar').requestSubmit(); } });
 $('#bar').addEventListener('submit',e=>{ e.preventDefault(); const v=txt.value; txt.value=''; txt.style.height='auto'; syncComposer(); send(v); });
@@ -577,4 +584,4 @@ if(CAPTURE){ document.body.classList.add('capture'); }
 boot();
 // para pruebas
 function snap(){ her.phone=her.phoneT=0; camX=SPOTS.idle.cx; }
-window.__bff={holdBlink:()=>{ nextBlink=-1; blinkT=0.075; },snap,talk:t=>{ say(t,5000); fakeTalkUntil=T+4; },her,P,send,look,setVoice,say,cam:()=>cam,setOutfit:async id=>{ await loadOutfit(id,true); look.outfit=id; saveLook(); }, T:()=>T, layout, open:v=>{ forceOpen=v; }, toScreen:(x,y)=>toScreen(x,y)};
+window.__bff={holdBlink:()=>{ nextBlink=-1; blinkT=0.075; },snap,talk:t=>{ say(t,5000); fakeTalkUntil=T+4; },her,P,send,look,setVoice,say,cam:()=>cam,setOutfit:async id=>{ await loadOutfit(id,true); look.outfit=id; saveLook(); }, T:()=>T, layout, open:v=>{ forceOpen=v; }, toScreen:(x,y)=>toScreen(x,y), syncKeyboard, keyboardOffset, pinScroll, lockH:()=>lockH, appH:()=>getComputedStyle(document.documentElement).getPropertyValue('--appH').trim()};

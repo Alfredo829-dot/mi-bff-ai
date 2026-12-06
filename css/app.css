@@ -1,7 +1,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--neon-pink:#ff4ecd;--neon-purple:#c026d3;--neon-cyan:#22f0ff;--appH:100lvh;--kb:0px;--barH:58px}
-html,body{margin:0;height:100%;height:100lvh;background:#000;color:#eee;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
-#app{position:fixed;top:0;left:0;width:100%;height:var(--appH,100lvh)}
+html,body{margin:0;width:100%;height:100%;background:#000;color:#eee;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+#app{position:fixed;inset:0}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
 body.text-mode #gl,body.text-mode #fx,body.text-mode #ambience,body.text-mode #vig,body.text-mode #blush,body.text-mode #bubble{visibility:hidden;pointer-events:none}
 #loader{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;transition:opacity .5s}
@@ -16,7 +16,7 @@ body.text-mode #gear{display:none}
 #bubble:after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}
 #bubble.hide{opacity:0}
 
-/* personaje de fondo: tamaño fijo del viewport inicial, no se encoge con el teclado */
+/* SOLO el personaje tiene alto fijo (--appH). La barra y el chat siguen el viewport real. */
 #chatBg{position:fixed;top:0;left:0;width:100%;height:var(--appH,100lvh);z-index:1;pointer-events:none;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #chatBg img{width:100%;height:100%;object-fit:contain;object-position:center center}
 body.voice-mode #chatBg{display:none}
@@ -49,7 +49,7 @@ body.voice-mode #chatBg{display:none}
 .typing i{width:7px;height:7px;border-radius:50%;background:#c9a;animation:dot 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
 @keyframes dot{40%{transform:translateY(-5px);background:#fff}}
 
-/* barra inferior: solo ella sube con el teclado (visualViewport → --kb) */
+/* barra: fixed al viewport real (sin --appH). --kb solo si el teclado se superpone */
 #bar{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:7;display:flex;align-items:flex-end;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000a 35%,#000e)}
 #bar .composer{flex:1;display:flex;align-items:flex-end;min-width:0;border:1.5px solid var(--neon-pink);border-radius:24px;background:rgba(10,0,18,.78);box-shadow:0 0 8px #c026d388,0 0 14px #ff4ecd44;padding:0 2px 0 0}
 #txt{flex:1;resize:none;border:0;outline:0;border-radius:22px;padding:11px 12px;font-size:16px;line-height:1.3;max-height:120px;background:transparent;color:#fff;font-family:inherit;min-width:0}
