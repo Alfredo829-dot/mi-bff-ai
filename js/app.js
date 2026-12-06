@@ -2,7 +2,7 @@ import { Renderer, Puppet, loadImage } from './rig.js';
 import { LS, BASE_PERSONA, profileText, guard, minorSignal, researchQuery, webSearch, complete, completeVision, updateProfile, localProfile, hasGroq, cleanKey, PROVIDERS, provKey, geminiKeys, setGeminiKeys, listModels, provErrText, ADULT_RULES, INTENSE_RULES, warmModels, updateTone, toneText, saveMemory, memoryText, pickScenario, detectAction, getLimits, learnLimits, limitsText } from './ai.js';
 import * as V from './voice.js';
 
-const VERSION='1.7.1'; // única versión: también nombra la caché del service worker
+const VERSION='1.8.0'; // única versión: también nombra la caché del service worker
 const $=s=>document.querySelector(s);
 const ROOM={w:1248,h:832};
 // ---------- catálogo (agregar más outfits aquí; 'ready' = tiene poses con el cuarto nuevo) ----------
@@ -23,13 +23,15 @@ const SPOTS={ idle:{pose:'stand',phone:'phone',cx:646,top:64,foot:745} };
 const HOT={bed:[20,250,520,600],pc:[790,200,1248,640]}; // toques que la hacen reaccionar desde su lugar
 
 // ---------- estado ----------
-let cfg=Object.assign({name:'Vale',voice:'es_MX-claude-high',voiceRate:1,sysVoice:null,readAloud:false,dev:false,persona:'',adult:false,intense:false},LS.get('bff_cfg',{}));
+const DEFAULT_NAME='bffa🔥';
+let cfg=Object.assign({name:DEFAULT_NAME,voice:'es_MX-claude-high',voiceRate:1,sysVoice:null,readAloud:false,dev:false,persona:'',adult:false,intense:false},LS.get('bff_cfg',{}));
 let look=Object.assign({outfit:'base',hair:0,eye:0,ear:0},LS.get('bff_look',{}));
 if(look.hair>=HAIR.length) look.hair=5; // el verde se quitó: si alguien lo tenía, vuelve al morado
 if(!READY.includes(look.outfit)) look.outfit='base';
 if(!LS.get('bff_v2',false)){ look.eye=0; LS.set('bff_v2',true); }
 let hist=LS.get('bff_hist',[]);
 const saveCfg=()=>LS.set('bff_cfg',cfg), saveLook=()=>LS.set('bff_look',look), saveHist=()=>LS.set('bff_hist',hist.slice(-200));
+if(cfg.name==='Vale'){ cfg.name=DEFAULT_NAME; saveCfg(); }
 let R=null; // se crea en boot() para poder avisar si no hay WebGL
 let bgTex, pup={}, meta={};
 const her={spot:'idle',phone:0,phoneT:0,phoneHold:0,squash:1,hop:0};
@@ -65,11 +67,14 @@ async function boot(){
 
 // ---------- layout / cámara ----------
 function layout(){
-  R.resize(); const W=innerWidth,H=innerHeight; const land=W>H&&W>=560;
-  const barH=$('#bar').offsetHeight; document.body.style.setProperty('--barH',barH+'px');
+  const bar=$('#bar'); const barH=bar?bar.offsetHeight:58;
+  document.documentElement.style.setProperty('--barH',barH+'px');
+  if(!R) return;
+  R.resize();
+  const W=innerWidth,H=lockH||innerHeight; const land=W>H&&W>=560;
   let ax=0,ay=0,aw=W,ah=H-barH;
-  if(land){ const pw=Math.min(400,Math.round(W*0.38)); document.body.style.setProperty('--panelW',pw+'px'); if(!voiceMode) aw=W-pw; ah=H; }
-  else { const ch=voiceMode?0:Math.round(H*0.40); document.body.style.setProperty('--chatH',ch+'px'); document.body.style.setProperty('--capH',ch+'px'); ah=H-barH-(voiceMode?0:ch-12); }
+  if(land){ const pw=Math.min(400,Math.round(W*0.38)); document.body.style.setProperty('--panelW',pw+'px'); if(!voiceMode) aw=W; ah=H; }
+  else { ah=H-barH; }
   if(CAPTURE){ ax=0; ay=0; aw=W; ah=H; }
   const cover=Math.max(aw/ROOM.w, ah/ROOM.h);
   // horizontal + modo voz: que quepa de cuerpo completo (cabeza a pies); los lados se rellenan con el cuarto atenuado
@@ -87,8 +92,30 @@ function updateCam(dt){
 }
 const toScreen=(X,Y)=>[(X-cam.cx)*cam.k+cam.ax+cam.aw/2,(Y-cam.cy)*cam.k+cam.ay+cam.ah/2];
 const toRoom=(sx,sy)=>[(sx-cam.ax-cam.aw/2)/cam.k+cam.cx,(sy-cam.ay-cam.ah/2)/cam.k+cam.cy];
-addEventListener('resize',()=>{ layout(); });
-if(window.visualViewport) visualViewport.addEventListener('resize',()=>{ document.getElementById('app').style.height=visualViewport.height+'px'; layout(); });
+// Alto fijo del personaje: se toma al cargar (y solo se recálcula si cambia el ancho / orientación, no el teclado).
+let lockW=innerWidth, lockH=innerHeight;
+function lockAppH(){ lockH=innerHeight; document.documentElement.style.setProperty('--appH', lockH+'px'); }
+lockAppH();
+function syncKeyboard(){
+  const vv=window.visualViewport; let kb=0;
+  if(vv) kb=Math.max(0, Math.round((lockH||innerHeight) - (vv.height + vv.offsetTop)));
+  document.documentElement.style.setProperty('--kb', kb+'px');
+  const bar=$('#bar'); if(bar) document.documentElement.style.setProperty('--barH', bar.offsetHeight+'px');
+  const box=$('#msgs'); if(box) box.scrollTop=box.scrollHeight;
+}
+function onWinResize(){
+  const w=innerWidth;
+  if(Math.abs(w-lockW)>2){ lockW=w; lockAppH(); }
+  if(voiceMode) layout();
+  else { const bar=$('#bar'); if(bar) document.documentElement.style.setProperty('--barH', bar.offsetHeight+'px'); }
+  syncKeyboard();
+}
+addEventListener('resize', onWinResize);
+addEventListener('orientationchange', ()=>setTimeout(()=>{ lockW=innerWidth; lockAppH(); onWinResize(); },250));
+if(window.visualViewport){
+  visualViewport.addEventListener('resize', syncKeyboard);
+  visualViewport.addEventListener('scroll', syncKeyboard);
+}
 // ---------- ambiente del cuarto: polvo flotando, luz según la hora, mirada que sigue ----------
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fx=$('#fx'), fxc=fx.getContext('2d');
@@ -205,7 +232,7 @@ $('#msgs').addEventListener('click',async e=>{ const b=e.target.closest('.regen'
   const i=hist.findLastIndex(m=>m._el===el); if(i<0) return; hist.splice(i,1); saveHist(); el.remove(); V.stop();
   busy=true; try{ await respond(); } finally{ busy=false; } });
 function push(m){ m.ts=m.ts||Date.now(); hist.push(m); if(m.role!=='sys') saveHist(); const box=$('#msgs'); const t=box.querySelector('.typing'); const el=bubbleEl(m); el.classList.add('new'); box.insertBefore(el,t); markLastHer(); requestAnimationFrame(()=>box.scrollTop=box.scrollHeight); return m; }
-function setTyping(on){ herTyping=on; const box=$('#msgs'); let t=box.querySelector('.typing'); $('#cstatus').textContent=on?'escribiendo…':'en línea';
+function setTyping(on){ herTyping=on; const box=$('#msgs'); let t=box.querySelector('.typing'); $('#cstatus').textContent=on?'escribiendo…':'en línea •';
   if(on&&!t){ t=document.createElement('div'); t.className='typing'; t.innerHTML='<i></i><i></i><i></i>'; box.appendChild(t); box.scrollTop=box.scrollHeight; }
   if(!on&&t) t.remove(); }
 function markRead(){ for(const m of hist) if(m.role==='user'&&!m.read){ m.read=true; m._el&&m._el.querySelector('.tick')?.classList.add('read'); } saveHist(); }
@@ -363,10 +390,21 @@ function poke(){ const t=performance.now(); if(t-lastPoke<800) return; lastPoke=
 
 // ---------- barra de texto / mic ----------
 const txt=$('#txt');
-txt.addEventListener('input',()=>{ txt.style.height='auto'; txt.style.height=Math.min(120,txt.scrollHeight)+'px'; userTyping=T+2.5; lastUserAt=Date.now(); nudged=false; layout(); });
-txt.addEventListener('focus',()=>{ userTyping=T+3; });
+function syncComposer(){ document.body.classList.toggle('has-text', !!(txt.value||'').trim()); if(!voiceMode) txt.placeholder='Escribe un mensaje'; const bar=$('#bar'); if(bar) document.documentElement.style.setProperty('--barH', bar.offsetHeight+'px'); }
+txt.addEventListener('input',()=>{ txt.style.height='auto'; txt.style.height=Math.min(120,txt.scrollHeight)+'px'; userTyping=T+2.5; lastUserAt=Date.now(); nudged=false; syncComposer(); });
+txt.addEventListener('focus',()=>{ userTyping=T+3; syncKeyboard(); });
+txt.addEventListener('blur',()=>setTimeout(syncKeyboard,80));
 txt.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('#bar').requestSubmit(); } });
-$('#bar').addEventListener('submit',e=>{ e.preventDefault(); const v=txt.value; txt.value=''; txt.style.height='auto'; send(v); });
+$('#bar').addEventListener('submit',e=>{ e.preventDefault(); const v=txt.value; txt.value=''; txt.style.height='auto'; syncComposer(); send(v); });
+const plusMenu=$('#plusMenu');
+function closePlus(){ if(plusMenu){ plusMenu.classList.add('hide'); plusMenu.hidden=true; } }
+$('#plus').addEventListener('click',()=>{ const open=plusMenu.hidden; plusMenu.hidden=!open; plusMenu.classList.toggle('hide',!open); });
+document.addEventListener('click',e=>{ if(!e.target.closest('#plus')&&!e.target.closest('#plusMenu')) closePlus(); });
+$('#plusPhoto').addEventListener('click',()=>{ closePlus(); $('#photoIn').click(); });
+$('#cam').addEventListener('click',()=>$('#camIn').click());
+$('#camIn').addEventListener('change',e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=''; if(f) sendPhoto(f); });
+$('#btnMore').addEventListener('click',openSettings);
+$('#back').addEventListener('click',()=>{});
 let ear=null, pendingVoice=null, pendingPhoto=null;
 const VISION_EXTRA='\nTe mandaron una foto: descríbela como tu BFF, con detalle y cariño. Si en la foto hay alguien que parece menor de edad, descríbelo solo de forma neutra y nunca hagas comentarios sobre su cuerpo ni nada sexual.';
 $('#photo').addEventListener('click',()=>$('#photoIn').click());
@@ -377,7 +415,7 @@ function processPhoto(file){ return new Promise((res,rej)=>{ const url=URL.creat
   im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('foto')); }; im.src=url; }); }
 async function sendPhoto(file){
   if(busy){ push({role:'sys',content:'Dame un segundito, estoy contestando…'}); return; }
-  if(!provKey('gemini')){ push({role:'sys',content:'Para que Vale vea fotos pon tu llave gratis de Gemini en ⚙ → Llaves (aistudio.google.com). Groq no tiene modelo que vea imágenes.'}); return; }
+  if(!provKey('gemini')){ push({role:'sys',content:'Para que '+cfg.name+' vea fotos pon tu llave gratis de Gemini en ⚙ → Llaves (aistudio.google.com). Groq no tiene modelo que vea imágenes.'}); return; }
   V.unlockAudio();
   let p; try{ p=await processPhoto(file); }catch{ push({role:'sys',content:'No pude leer esa foto 😢 Prueba con otra.'}); return; }
   const caption=txt.value.trim()||'¿Qué ves en esta foto?'; txt.value=''; txt.style.height='auto';
@@ -417,8 +455,8 @@ $('#mic').addEventListener('click',async()=>{
     if(cfg.voice==='es_MX-claude-high' && !(await V.piperReady())) downloadVoice();
   } else { setVoice(false); ear&&ear.stop(); V.stop(); }
 });
-$('#dice').addEventListener('click',()=>{ if(busy||talking) return; if(!cfg.adult){ push({role:'sys',content:'🎲 El dado es solo para el modo +18 (solo texto). Actívalo en ⚙.'}); return; } V.unlockAudio(); proposeScenario(); });
-function setVoice(on){ voiceMode=on; document.body.classList.toggle('voice-mode',on); document.body.classList.toggle('text-mode',!on); $('#mic').classList.toggle('on',on); txt.placeholder=on?'Te escucho… (o escribe)':'Escríbele…'; layout();
+$('#dice').addEventListener('click',()=>{ closePlus(); if(busy||talking) return; if(!cfg.adult){ push({role:'sys',content:'🎲 El dado es solo para el modo +18 (solo texto). Actívalo en ⚙.'}); return; } V.unlockAudio(); proposeScenario(); });
+function setVoice(on){ voiceMode=on; document.body.classList.toggle('voice-mode',on); document.body.classList.toggle('text-mode',!on); $('#mic').classList.toggle('on',on); txt.placeholder=on?'Te escucho… (o escribe)':'Escribe un mensaje'; layout();
   if(on) say(pick(['¡A ver, platícame! 👂','Te escucho, wey 😊']),2000); }
 let dlP=null;
 function downloadVoice(onp){
@@ -475,7 +513,7 @@ async function openSettings(){
    <div class="row"><button class="btn red" id="sReset">🔄 Reiniciar amistad</button><p class="note">Borra la plática y lo que ${esc(cfg.name)} sabe de ti. Todo se guarda solo en este dispositivo.</p></div>
    <div class="row"><label>Personalidad de ${esc(cfg.name)} (escribe cómo quieres que hable)</label><textarea id="sPersona" placeholder="Vacío = personalidad normal. Ej: desmadrosa, coqueta, que diga groserías con cariño, que te pregunte cosas...">${esc(cfg.persona||'')}</textarea><p class="note">Si escribes aquí, esto REEMPLAZA su personalidad base. Si lo dejas vacío, usa la normal.</p></div>
    <button class="btn pink" data-close>Listo</button><p class="note" style="text-align:center">Mi BFF AI v${VERSION}</p>`, el=>{
-    el.querySelector('#sName').onchange=e=>{ cfg.name=e.target.value.trim()||'Vale'; saveCfg(); $('#cname').textContent=cfg.name; };
+    el.querySelector('#sName').onchange=e=>{ cfg.name=e.target.value.trim()||DEFAULT_NAME; saveCfg(); $('#cname').textContent=cfg.name; };
     // cambio de ropa en Ajustes (antes era el clóset): sin re-render, solo se marca la tarjeta
     el.querySelectorAll('[data-outfit]').forEach(b=>b.onclick=async()=>{ const id=b.dataset.outfit; if(id===look.outfit) return; b.style.opacity=.5; const n=++outfitN;
       await loadOutfit(id,true); if(n!==outfitN) return; her.squash=0.05; await sleep(140); if(n!==outfitN) return; look.outfit=id; saveLook(); her.hop=0.7;
@@ -489,7 +527,7 @@ async function openSettings(){
     const fillSys=()=>{ if(!sv) return; const vs=V.listSystemVoices(); sv.innerHTML=vs.map(v=>`<option value="${esc(v.name)}" ${cfg.sysVoice===v.name?'selected':''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')||'<option value="">Sin voces de español en este cel</option>'; };
     if(sv){ fillSys(); if(typeof speechSynthesis!=='undefined') speechSynthesis.onvoiceschanged=fillSys; sv.onchange=e=>{ cfg.sysVoice=e.target.value||null; saveCfg(); }; }
     el.querySelector('#sRead').onchange=e=>{ cfg.readAloud=e.target.checked; saveCfg(); V.unlockAudio(); };
-    const vt=el.querySelector('#sVoiceTest'); if(vt) vt.onclick=()=>{ V.unlockAudio(); V.speak('Hola, soy Vale, ¿me escuchas?',cfg.voice,()=>{},cfg.voiceRate||1,cfg.sysVoice); };
+    const vt=el.querySelector('#sVoiceTest'); if(vt) vt.onclick=()=>{ V.unlockAudio(); V.speak('Hola, soy '+cfg.name+', ¿me escuchas?',cfg.voice,()=>{},cfg.voiceRate||1,cfg.sysVoice); };
     for(const gIn of el.querySelectorAll('input[data-gem]')){ const idx=+gIn.dataset.gem, kSt=el.querySelector('#kst-gem-'+idx); let kT=0, kN=0;
       const testGem=async()=>{ const ks=geminiKeys(); const n=++kN; if(!ks.length){ if(kSt) kSt.textContent=''; return; }
         if(kSt) kSt.textContent='Probando llave…'; try{ const ms=await listModels('gemini',ks[0]); if(n!==kN) return; if(kSt) kSt.textContent=ms.length?`✅ Gemini conectado (${ms[0]}), ${ks.length} llave(s).`:`⚠️ La llave sirve pero Gemini no ofrece modelos de chat.`; }
