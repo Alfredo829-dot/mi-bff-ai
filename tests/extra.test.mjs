@@ -1,6 +1,6 @@
 // Pruebas de los cambios v1.4.2–v1.4.5 (node tests/extra.test.mjs). Corre sin navegador.
 globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};
-const { guard, researchQuery, localProfile, BASE_PERSONA, ADULT_RULES, CHAT_TEMP } = await import('../js/ai.js');
+const { guard, researchQuery, localProfile, BASE_PERSONA, ADULT_RULES, CHAT_TEMP, clean } = await import('../js/ai.js');
 const { splitSpeech, listSystemVoices, pickSystemVoice, takeSentences } = await import('../js/voice.js');
 const { geminiParts } = await import('../js/ai.js');
 let fail=0; const ok=(c,msg)=>{ if(!c){ fail++; console.log('FALLA:',msg); } };
@@ -35,6 +35,11 @@ ok(_ar.includes('21'),'ADULT_RULES exige adultos de 21+');
 ok(_ar.includes('Él:') && _ar.includes('Tú:'),'ADULT_RULES trae ejemplos +18');
 ok(_ar.includes('prepa') && (_ar.includes('te niegas') || _ar.includes('niegas')),'ADULT_RULES niega rol juvenil/escolar');
 ok(CHAT_TEMP>=0.9 && CHAT_TEMP<=1,'CHAT_TEMP está en 0.9–1.0');
+ok(_bp.includes('NUNCA narres acciones')||_bp.includes('conversación pura'),'BASE_PERSONA prohíbe narrar acciones');
+ok(_ar.includes('NUNCA narres acciones')||_ar.includes('conversación pura'),'ADULT_RULES prohíbe narrar acciones');
+eq(clean('hola *sonríe* wey'),'hola wey','clean quita acotaciones *...*');
+eq(clean('**hola**'),'hola','clean sigue quitando negritas');
+
 // voz por frases
 eq(JSON.stringify(splitSpeech('Hola, ¿qué tal? Yo bien. Y tú...')),JSON.stringify(['Hola, ¿qué tal?','Yo bien.','Y tú...']),'splitSpeech parte en frases');
 eq(splitSpeech('').length,0,'splitSpeech vacío da vacío');
