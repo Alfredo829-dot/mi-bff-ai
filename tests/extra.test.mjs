@@ -1,6 +1,6 @@
 // Pruebas de los cambios v1.4.2–v1.4.5 (node tests/extra.test.mjs). Corre sin navegador.
 globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){}};
-const { guard, researchQuery, localProfile, BASE_PERSONA } = await import('../js/ai.js');
+const { guard, researchQuery, localProfile, BASE_PERSONA, ADULT_RULES, CHAT_TEMP } = await import('../js/ai.js');
 const { splitSpeech, listSystemVoices, pickSystemVoice, takeSentences } = await import('../js/voice.js');
 const { geminiParts } = await import('../js/ai.js');
 let fail=0; const ok=(c,msg)=>{ if(!c){ fail++; console.log('FALLA:',msg); } };
@@ -26,6 +26,15 @@ eq(localProfile('llámame Chucho').apodo,'Chucho','llámame Chucho');
 eq(localProfile('me llamo José').apodo,'José','me llamo José');
 // regla obligatoria en el prompt
 ok(BASE_PERSONA('Vale').includes('EL USUARIO MANDA'),'BASE_PERSONA trae la regla del usuario manda');
+const _bp=BASE_PERSONA('Vale'), _ar=ADULT_RULES('Vale');
+ok(_bp.includes('21'),'BASE_PERSONA deja claro que es adulta 21+');
+ok(_bp.includes('Él:') && _bp.includes('Tú:'),'BASE_PERSONA trae ejemplos few-shot');
+ok(_bp.includes('como IA') && _bp.includes('estoy aquí para ayudarte'),'BASE_PERSONA prohíbe tono de asistente');
+ok(!_bp.includes('háblame sucio'),'BASE_PERSONA no mete ejemplos +18');
+ok(_ar.includes('21'),'ADULT_RULES exige adultos de 21+');
+ok(_ar.includes('Él:') && _ar.includes('Tú:'),'ADULT_RULES trae ejemplos +18');
+ok(_ar.includes('prepa') && (_ar.includes('te niegas') || _ar.includes('niegas')),'ADULT_RULES niega rol juvenil/escolar');
+ok(CHAT_TEMP>=0.9 && CHAT_TEMP<=1,'CHAT_TEMP está en 0.9–1.0');
 // voz por frases
 eq(JSON.stringify(splitSpeech('Hola, ¿qué tal? Yo bien. Y tú...')),JSON.stringify(['Hola, ¿qué tal?','Yo bien.','Y tú...']),'splitSpeech parte en frases');
 eq(splitSpeech('').length,0,'splitSpeech vacío da vacío');
