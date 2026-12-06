@@ -2,7 +2,7 @@ import { Renderer, Puppet, loadImage } from './rig.js';
 import { LS, BASE_PERSONA, profileText, guard, minorSignal, researchQuery, webSearch, complete, completeVision, updateProfile, localProfile, hasGroq, cleanKey, PROVIDERS, provKey, geminiKeys, setGeminiKeys, listModels, provErrText, ADULT_RULES, INTENSE_RULES, warmModels, updateTone, toneText, saveMemory, memoryText, pickScenario, detectAction, getLimits, learnLimits, limitsText } from './ai.js';
 import * as V from './voice.js';
 
-const VERSION='1.8.2'; // única versión: también nombra la caché del service worker
+const VERSION='1.8.3'; // única versión: también nombra la caché del service worker
 const $=s=>document.querySelector(s);
 const ROOM={w:1248,h:832};
 // ---------- catálogo (agregar más outfits aquí; 'ready' = tiene poses con el cuarto nuevo) ----------
@@ -246,9 +246,9 @@ function markRead(){ for(const m of hist) if(m.role==='user'&&!m.read){ m.read=t
 
 // ---------- conversación ----------
 function systemPrompt(extra=''){
-  const persona=(cfg.persona.trim())? cfg.persona : BASE_PERSONA(cfg.name);
-  const now=new Date(); const where='parada en tu cuarto';
-  const ctx=`\nAhora: ${now.toLocaleString('es-MX',{weekday:'long',hour:'2-digit',minute:'2-digit'})}. Estás ${where}, vestida con tu outfit "${(OUTFITS.find(o=>o.id===look.outfit)||OUTFITS[0]).name}".`+
+  const persona=BASE_PERSONA(cfg.name);
+  const now=new Date();
+  const ctx=`\nAhora: ${now.toLocaleString('es-MX',{weekday:'long',hour:'2-digit',minute:'2-digit'})}.`+
     (voiceMode? ' Están platicando EN PERSONA, frente a frente: habla natural para decirse en voz alta, sin emojis ni links.' : ' Están platicando por WhatsApp desde tu cel: escribe como mensaje de WhatsApp.');
   return persona+(cfg.adult?ADULT_RULES(cfg.name):'')+(cfg.adult&&cfg.intense?INTENSE_RULES:'')+ctx+profileText(LS.get('bff_profile',{}))+memoryText()+(cfg.adult?limitsText():'')+toneText(!!cfg.adult)+extra;
 }
@@ -483,15 +483,6 @@ $('#gear').addEventListener('click',openSettings);
 async function openSettings(){
   const ready=await V.piperReady();
   sheet('Ajustes',`
-   <div class="row"><label>Nombre de tu BFF</label><input type="text" id="sName" maxlength="20" value="${esc(cfg.name)}"></div>
-   <div class="row"><label>👗 Outfit de ${esc(cfg.name)}</label>
-     <div class="grid">${OUTFITS.filter(o=>READY.includes(o.id)).map(o=>`<button class="card ${look.outfit===o.id?'on':''}" data-outfit="${o.id}"><img src="img2/stand-${o.id}.webp" loading="lazy" alt="">${o.name}</button>`).join('')}</div>
-     <p class="note">Se cambia al instante, sin que se mueva de su lugar. Pronto: más outfits y “Diseñar con IA”.</p></div>
-   <div class="row"><label>💇 Cabello</label><div class="sw">${HAIR.map((c,i)=>`<button style="background:${c[2]}" class="${look.hair===i?'on':''}" data-k="hair" data-i="${i}">${c[0]}</button>`).join('')}</div>
-   <p class="note">El color se aplica sobre su dibujo; en orillas finas puede verse algún detalle.</p></div>
-   <div class="row"><label>👁️ Ojos</label><div class="sw">${EYES.map((c,i)=>`<button style="background:${c[2]}" class="${look.eye===i?'on':''}" data-k="eye" data-i="${i}">${c[0]}</button>`).join('')}</div></div>
-   <div class="row"><label>💎 Aretes</label><div class="sw">${EARS.map((c,i)=>`<button style="background:${c[2]}" class="${look.ear===i?'on':''}" data-k="ear" data-i="${i}">${c[0]}</button>`).join('')}</div></div>
-   <p class="note">💬 Llevan ${userCount} mensajes tuyos y ${hist.filter(m=>m.role==='assistant').length} míos.</p>
    <div class="row"><label>Voz</label><select id="sVoice">${V.VOICES.map(v=>`<option value="${v.id}" ${cfg.voice===v.id?'selected':''}>${v.name}</option>`).join('')}<option value="none" ${cfg.voice==='none'?'selected':''}>Sin voz</option></select>
      <p class="note" id="vNote">${ready?'✅ Voz natural ya descargada (funciona sin internet).':'La voz natural se descarga una vez (~63 MB) y luego funciona sin internet.'}</p>
      ${ready?'<button class="btn" id="sDel">🗑️ Borrar voz descargada</button>':'<button class="btn" id="sDl">⬇️ Descargar voz natural</button><div class="prog"><i id="sProg"></i></div>'}
@@ -500,34 +491,18 @@ async function openSettings(){
    <div class="row" id="sysRow" style="display:${cfg.voice==='system'?'block':'none'}"><label>Voz del sistema (la de tu cel)</label><select id="sSysVoice"></select><p class="note">En Android suelen ser las de Google y suenan muy naturales. Prueba varias.</p></div>
    <div class="row sw-row"><label style="margin:0">Leer en voz alta también en modo texto</label><input type="checkbox" id="sRead" ${cfg.readAloud?'checked':''}></div>
    <div class="row sw-row"><label style="margin:0">🔞 Modo +18 (solo texto)</label><input type="checkbox" id="sAdult" ${cfg.adult?'checked':''}></div>
-   <p class="note" style="margin-top:-6px">Plática coqueta/subida de tono entre adultos, solo texto. Su ropa, poses y animaciones no cambian. Apagado por defecto.</p>
+   <p class="note" style="margin-top:-6px">Plática coqueta/subida de tono entre adultos, solo texto. Apagado por defecto.</p>
    <div class="row" id="adultBox" style="display:${cfg.adult?'block':'none'}">
      <div class="row sw-row"><label style="margin:0">🔥 Modo intenso (más subido de tono)</label><input type="checkbox" id="sIntense" ${cfg.intense?'checked':''}></div>
      <p class="note">Dentro del +18: subo el tono sin esperar, más explícita y directa, tomo la iniciativa y no me corto. Solo texto, entre adultos.</p>
-     <label>🔞 Intensidad máxima (modo +18)</label><input type="range" id="sInt" min="1" max="10" step="1" value="${getLimits().intensity}"><p class="note" id="sIntNote">${getLimits().intensity}/10 — juega justo al filo, sin pasarte</p>
-     <label>Cosas que NO quiere (límites)</label><div id="sNoList"></div>
-     <div class="kb"><input type="text" id="sNoAdd" placeholder="Agregar un no…" maxlength="40"><button class="btn" id="sNoBtn">＋</button></div>
-     <p class="note">También aprendo sola: si dice "eso no" o "no me gusta X", lo anoto aquí.</p>
-     <label>Memorias guardadas</label><p class="note" id="sMemNote">${(LS.get('bff_memories',[])||[]).length} recuerdos guardados.</p>
-     <button class="btn" id="sMemBtn">👁️ Ver memorias</button> <button class="btn" id="sMemDel">🗑️ Borrar memorias</button>
-     <div id="sMemList" style="display:none"></div>
    </div>
    <div class="row"><label>Llaves de IA (opcionales, gratis, se guardan solo en este cel)</label>
    ${Object.entries(PROVIDERS).map(([id,P])=> id==='gemini'
      ? [0,1,2,3].map(i=>`<div class="kb"><span class="kn">Gemini ${i+1}${i===0?'':' (respaldo)'}</span><input type="password" data-gem="${i}" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false" value="${geminiKeys()[i]?'••••••••':''}"><p class="note" id="kst-gem-${i}">${i===0&&geminiKeys().length?'Probando…':''}</p></div>`).join('')
      : `<div class="kb"><span class="kn">${P.name}</span><input type="password" data-prov="${id}" placeholder="${P.hint}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${provKey(id)?'••••••••':''}"><p class="note" id="kst-${id}">${provKey(id)?'Probando…':''}</p></div>`).join('')}
    <p class="note">Sin llaves uso un servicio gratis sin registro (más lento y se niega más en +18). Llaves gratis sin tarjeta: console.groq.com y aistudio.google.com (Gemini). De Gemini puedes poner hasta 4: si una falla o se acaba su límite, uso la siguiente sola. Mistral y Cerebras ya piden pago, por eso no están.</p></div>
-   <div class="row"><button class="btn red" id="sReset">🔄 Reiniciar amistad</button><p class="note">Borra la plática y lo que ${esc(cfg.name)} sabe de ti. Todo se guarda solo en este dispositivo.</p></div>
-   <div class="row"><label>Personalidad de ${esc(cfg.name)} (escribe cómo quieres que hable)</label><textarea id="sPersona" placeholder="Vacío = personalidad normal. Ej: desmadrosa, coqueta, que diga groserías con cariño, que te pregunte cosas...">${esc(cfg.persona||'')}</textarea><p class="note">Si escribes aquí, esto REEMPLAZA su personalidad base. Si lo dejas vacío, usa la normal.</p></div>
-   <button class="btn pink" data-close>Listo</button><p class="note" style="text-align:center">Mi BFF AI v${VERSION}</p>`, el=>{
-    el.querySelector('#sName').onchange=e=>{ cfg.name=e.target.value.trim()||DEFAULT_NAME; saveCfg(); $('#cname').textContent=cfg.name; };
-    // cambio de ropa en Ajustes (antes era el clóset): sin re-render, solo se marca la tarjeta
-    el.querySelectorAll('[data-outfit]').forEach(b=>b.onclick=async()=>{ const id=b.dataset.outfit; if(id===look.outfit) return; b.style.opacity=.5; const n=++outfitN;
-      await loadOutfit(id,true); if(n!==outfitN) return; her.squash=0.05; await sleep(140); if(n!==outfitN) return; look.outfit=id; saveLook(); her.hop=0.7;
-      say(pick(['¿Cómo me veo? 😏','¡Ay, me encanta! ✨','Uff, qué chula 💅']),2000);
-      el.querySelectorAll('[data-outfit]').forEach(x=>{ x.classList.toggle('on',x.dataset.outfit===id); x.style.opacity=''; }); });
-    el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{ look[b.dataset.k]=+b.dataset.i; saveLook(); her.hop=0.4;
-      el.querySelectorAll(`[data-k="${b.dataset.k}"]`).forEach(x=>x.classList.toggle('on',x===b)); });
+   <div class="row"><button class="btn red" id="sReset">🔄 Reiniciar conversación</button><p class="note">Borra la plática y lo que sabe de ti. Todo se guarda solo en este dispositivo.</p></div>
+   <button class="btn pink" id="sSave" data-close>Guardar</button><p class="note" style="text-align:center">Mi BFF AI v${VERSION}</p>`, el=>{
     el.querySelector('#sVoice').onchange=e=>{ cfg.voice=e.target.value; saveCfg(); const sr2=el.querySelector('#sysRow'); if(sr2) sr2.style.display=cfg.voice==='system'?'block':'none'; };
     const sr=el.querySelector('#sRate'); if(sr) sr.oninput=e=>{ cfg.voiceRate=+e.target.value; saveCfg(); const n=el.querySelector('#sRateNote'); if(n) n.textContent=Math.round(cfg.voiceRate*100)+'% (1 = normal)'; };
     const sv=el.querySelector('#sSysVoice');
@@ -557,20 +532,13 @@ async function openSettings(){
       if(provKey(prov)) testKey(); }
     el.querySelector('#sAdult').onchange=e=>{ if(e.target.checked){ if(!confirm('🔞 Modo +18 (solo texto)\n\nConfirmo que tengo 18 años o más y quiero pláticas para adultos. Nada con menores, todo con consentimiento.\n\n¿Tengo 18 años o más?')){ e.target.checked=false; return; } cfg.adult=true; cfg.adultAt=Date.now(); }
       else cfg.adult=false; saveCfg(); syncAdult(); const ab=el.querySelector('#adultBox'); if(ab) ab.style.display=cfg.adult?'block':'none'; };
-    const renderNo=()=>{ const l=getLimits(); const box=el.querySelector('#sNoList'); if(!box) return; box.innerHTML=l.no.length? l.no.map((n,i)=>`<p class="note" style="display:flex;justify-content:space-between;align-items:center"><span>🚫 ${esc(n)}</span><button class="btn" data-no="${i}" style="width:auto;padding:4px 10px">✕</button></p>`).join('') : '<p class="note">Nada anotado todavía.</p>'; };
-    renderNo();
-    el.querySelector('#sNoList')?.addEventListener('click',e=>{ const b=e.target.closest('button[data-no]'); if(!b) return; const l=getLimits(); l.no.splice(+b.dataset.no,1); LS.set('bff_limits',l); renderNo(); });
-    el.querySelector('#sNoBtn')?.addEventListener('click',()=>{ const inp=el.querySelector('#sNoAdd'); const v=(inp.value||'').trim(); if(!v) return; const l=getLimits(); if(!l.no.some(x=>x.toLowerCase()===v.toLowerCase())) l.no.push(v.slice(0,40)); LS.set('bff_limits',l); inp.value=''; renderNo(); });
-    const si=el.querySelector('#sInt'); if(si) si.oninput=e=>{ const l=getLimits(); l.intensity=+e.target.value; LS.set('bff_limits',l); const n=el.querySelector('#sIntNote'); if(n) n.textContent=l.intensity+'/10 — juega justo al filo, sin pasarte'; };
     el.querySelector('#sIntense').onchange=e=>{ cfg.intense=e.target.checked; saveCfg(); };
-    el.querySelector('#sMemBtn')?.addEventListener('click',()=>{ const ml=el.querySelector('#sMemList'); if(!ml) return; if(ml.style.display==='none'){ const ms=LS.get('bff_memories',[])||[]; ml.innerHTML=ms.length? ms.map(m=>`<p class="note">🗓️ ${new Date(m.t).toLocaleDateString('es-MX')}: ${esc(m.m)}</p>`).join('') : '<p class="note">Todavía no hay recuerdos. Cuando te diga que algo le encantó, lo guardo aquí.</p>'; ml.style.display='block'; } else ml.style.display='none'; });
-    el.querySelector('#sMemDel')?.addEventListener('click',()=>{ if(!confirm('¿Borrar todas las memorias guardadas?')) return; LS.del('bff_memories'); const n=el.querySelector('#sMemNote'); if(n) n.textContent='0 recuerdos guardados.'; const ml=el.querySelector('#sMemList'); if(ml){ ml.style.display='none'; ml.innerHTML=''; } });
-    el.querySelector('#sPersona').onchange=e=>{ cfg.persona=e.target.value; saveCfg(); };
+    const svb=el.querySelector('#sSave'); if(svb) svb.addEventListener('click',()=>saveCfg());
     const dl=el.querySelector('#sDl'); if(dl) dl.onclick=()=>{ dl.disabled=true; dl.textContent='Descargando…'; downloadVoice(p=>{ const i=el.querySelector('#sProg'); if(i) i.style.width=Math.round(p*100)+'%'; }).then(ok=>{ dl.textContent=ok?'✅ Lista':'❌ No se pudo, reintenta'; dl.disabled=ok; }); };
     const del=el.querySelector('#sDel'); if(del) del.onclick=async()=>{ if(!confirm('¿Borrar la voz natural descargada? Se puede volver a descargar después.')) return; del.disabled=true; del.textContent='Borrando…'; await V.clearPiperCache(); del.textContent='✅ Borrada'; const vn=el.querySelector('#vNote'); if(vn) vn.textContent='Voz borrada. Puedes volver a descargarla.'; };
     let resetArmed=false, resetTimer=null;
     el.querySelector('#sReset').onclick=()=>{ if(!resetArmed){ resetArmed=true; el.querySelector('#sReset').textContent='⚠️ ¿Seguro? Toca de nuevo para borrar TODO';
-      resetTimer=setTimeout(()=>{ resetArmed=false; const b=el.querySelector('#sReset'); if(b) b.textContent='🔄 Reiniciar amistad'; },5000); return; }
+      resetTimer=setTimeout(()=>{ resetArmed=false; const b=el.querySelector('#sReset'); if(b) b.textContent='🔄 Reiniciar conversación'; },5000); return; }
       clearTimeout(resetTimer); resetArmed=false;
       ['bff_hist','bff_profile','bff_ucount','bff_stats','bff_memories','bff_limits'].forEach(LS.del); hist=[]; userCount=0; cfg.adult=false; cfg.intense=false; saveCfg(); syncAdult(); closeSheet(); render(); intro(); };
   });
